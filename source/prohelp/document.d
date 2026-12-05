@@ -7,6 +7,7 @@ import std.path;
 import std.stdio;
 import std.string;
 import prohelp.content;
+import prohelp.docmodel;
 import prohelp.frontmatter;
 import prohelp.parser;
 
@@ -142,13 +143,15 @@ private void buildSectionsFromBody(Command cmd, string body, ContentFormat fmt) 
         auto sec = new Section();
         sec.name = slugify(h.title);
         sec.summary = h.title;
-        sec.content = renderBlock(h.lines, fmt);
 
         int depth = h.level < 2 ? 2 : h.level;
         while (stack.length && depths[$ - 1] >= depth) {
             stack = stack[0 .. $ - 1];
             depths = depths[0 .. $ - 1];
         }
+
+        sec.content = renderBlock(h.lines, fmt);
+        sec.bodyDoc = parseDocModel(h.lines.join("\n"), fmt);
 
         if (!stack.length) {
             cmd.sections ~= sec;
@@ -158,6 +161,57 @@ private void buildSectionsFromBody(Command cmd, string body, ContentFormat fmt) 
         stack ~= sec;
         depths ~= depth;
     }
+
+    string rootRaw;
+    if (preamble.lines.length)
+        rootRaw = preamble.lines.join("\n");
+    if (headings.length && headings[0].level == 1 && headings[0].lines.length) {
+        auto h1raw = headings[0].lines.join("\n");
+        rootRaw = rootRaw.length ? rootRaw ~ "\n\n" ~ h1raw : h1raw;
+    }
+    if (rootRaw.strip().length)
+        cmd.rootDoc = parseDocModel(rootRaw, fmt);
+    else if (cmd.description.length)
+        cmd.rootDoc = parseDocModel(cmd.description, ContentFormat.text);
+}
+
+unittest {
+    auto cmd = parseHelpDocumentContent(`---
+name: demo
+summary: Demo tool
+---
+
+# Demo
+
+Intro line.
+
+## Usage
+
+Run it with **care**.
+
+See [flags](usage/flags).
+
+### Flags
+
+` ~ "`--verbose`\n", "demo.md");
+    assert(cmd.name == "demo");
+    assert(cmd.sections.length == 1);
+    auto usage = cmd.sections[0];
+    assert(usage.name == "usage");
+    assert(usage.content.canFind("care"));
+    assert(!usage.content.canFind("**"));
+    bool emph, link;
+    foreach (b; usage.bodyDoc.blocks) {
+        foreach (sp; b.spans) {
+            if (sp.kind == SpanKind.emphasis && sp.text == "care")
+                emph = true;
+            if (sp.kind == SpanKind.link && sp.target == "usage/flags")
+                link = true;
+        }
+    }
+    assert(emph && link);
+    assert(usage.subsections.length == 1);
+    assert(usage.subsections[0].name == "flags");
 }
 
 private bool matchHeading(string line, ContentFormat fmt, out int level, out string title) {

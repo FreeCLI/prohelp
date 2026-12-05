@@ -9,6 +9,7 @@ import std.path;
 import std.file : getcwd;
 import sdlang;
 import prohelp.content;
+import prohelp.docmodel;
 
 public class Option {
     string[] flags;
@@ -31,6 +32,8 @@ public class Section {
     Section[] subsections;
     Option[] options;
     Example[] examples;
+    /// Parsed body. `content` stays plain text for the existing renderers.
+    DocModel bodyDoc;
 
     // Line budget calculation based on simulated Text Mode output format
     int calculateLineCount(int level) {
@@ -98,6 +101,8 @@ public class Command {
     LocaleInfo[string] locales; // locale -> info
     Section[] sections;
     string schemaDir = "."; // directory of the schema file (for content-ref)
+    /// Parsed description when the schema body had markup. Plain `description` is unchanged.
+    DocModel rootDoc;
 
     // Recursive search through section path
     Section findSection(string[] path) {
@@ -154,19 +159,52 @@ public Command parseHelpSDLContent(string content, string sourceLabel, bool warn
 }
 
 private void resolveContentRefs(Command cmd) {
+    import std.file : readText, exists, isFile;
+    import std.path : buildNormalizedPath;
+
     void walk(Section sec) {
         if (sec.contentRef.length && sec.content.length == 0) {
             try {
                 auto fmt = inferContentFormat(sec.contentRef, sec.contentFormat);
                 sec.content = loadContentRef(cmd.schemaDir, sec.contentRef, fmt);
+                auto full = buildNormalizedPath(cmd.schemaDir, sec.contentRef);
+                if (exists(full) && isFile(full))
+                    sec.bodyDoc = parseDocModel(readText(full), fmt);
             } catch (Exception e) {
                 stderr.writeln("prohelp warning: ", e.msg);
                 sec.content = "(content-ref failed to load: " ~ sec.contentRef ~ ")";
             }
+        } else if (sec.content.length && sec.bodyDoc.blocks.length == 0) {
+            auto fmt = sec.contentFormat.length
+                ? parseContentFormat(sec.contentFormat)
+                : ContentFormat.text;
+            sec.bodyDoc = parseDocModel(sec.content, fmt);
         }
         foreach (sub; sec.subsections) walk(sub);
     }
     foreach (sec; cmd.sections) walk(sec);
+    if (cmd.rootDoc.blocks.length == 0 && cmd.description.length)
+        cmd.rootDoc = parseDocModel(cmd.description, ContentFormat.text);
+}
+
+unittest {
+    auto cmd = parseHelpSDLContent(`command "git" {
+        summary "Git"
+        section "commit" {
+            summary "Record changes"
+            content-format "markdown"
+            content "See [options](commit/options)."
+        }
+    }`, "mem.sdl", false);
+    assert(cmd.sections[0].content == "See [options](commit/options).");
+    bool saw;
+    foreach (b; cmd.sections[0].bodyDoc.blocks) {
+        foreach (sp; b.spans) {
+            if (sp.kind == SpanKind.link && sp.target == "commit/options")
+                saw = true;
+        }
+    }
+    assert(saw);
 }
 
 private Command parseHelpSDLRoot(Tag root, string sourceLabel, bool warnBudgets) {
