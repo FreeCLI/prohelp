@@ -49,16 +49,16 @@ dub build -c executable
 
 ```powershell
 prohelp
-prohelp ?
-prohelp ?:i
+prohelp -help
+prohelp -help/interact
 ```
 
 ### Preview mode (schema interpreter)
 
 ```powershell
-prohelp examples/tar.sdl ?
-prohelp examples/tar.sdl ? operations
-prohelp -f myapp/help.sdl ?:de,i
+prohelp examples/tar.sdl -help
+prohelp examples/tar.sdl -help operations
+prohelp -f myapp/help.sdl -lang de -help/interact
 ```
 
 ### Author a schema
@@ -68,7 +68,7 @@ prohelp init --name myapp          # writes help.sdl immediately
 prohelp fill                       # questionnaire (or init --fill)
 prohelp check                      # report empty / weak fields
 prohelp check --strict             # fail for CI
-prohelp help.sdl ?
+prohelp help.sdl -help
 ```
 
 Downstream repos opt into the ship gate:
@@ -106,10 +106,10 @@ void main(string[] args) {
 ## Key Features
 
 * **Default Static Box Zoning**: Generates gorgeous, Unicode-boxed information panels compatible with pipes, redirects, and log files.
-* **Opt-in TUI Viewport**: Full-screen terminal browser with filter search and keyboard navigation.
+* **Opt-in topic windows**: `-help/interact` opens a stack of topic windows. `-help/pane` opens the single-pane viewer.
 * **1-Line Integration API**: Drop into standard application `main` entries with a single line of code.
 * **Hierarchical Globbing (`*`)**: Subtree glob extraction for targeted documentation chunks.
-* **Multilingual Localization**: Native OS locale auto-detection with explicit overrides.
+* **Multilingual Localization**: OS locale, then English. `-lang de` selects a language.
 * **Sliding-scale Line Budgets**: Enforces strict screen boundaries during development.
 * **Authoring loop**: `prohelp init` writes a shaped `help.sdl`; `prohelp fill` is the questionnaire; `prohelp check --strict` is the CI ship gate (reusable workflow included).
 

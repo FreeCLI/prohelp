@@ -11,17 +11,17 @@ When several windows fit, they cascade by one row and two columns so the title o
 
 == Open interactive help
 
-`?:i` opens the stack on a terminal. `?:interactive`, `?:viewport`, and `?:tui` do the same. A locale still combines with the mode, as in `?:de,i`.
+`-help/interact` opens the stack on a terminal. `-help/interactive` is the same view. A language is a separate switch: `-lang de -help/interact`.
 
 A path opens that topic directly. Both of these select the same place:
 
 [source]
 ----
-tool ? commit options
-tool ? commit/options
+tool help commit options
+tool help commit/options
 ----
 
-Text mode is unchanged. `?:text` and a pipe still print the static boxes.
+Text mode is unchanged. `-help/text` and a pipe still print the static boxes.
 
 == Move inside a window
 
@@ -37,7 +37,7 @@ Esc or Backspace closes the top window. Closing the last window ends help and re
 
 == Keep the single pane
 
-The single-pane viewport remains the fallback. `?:i,pane` forces it. `pane` is a provisional name for that switch.
+The single-pane viewer remains the fallback. `-help/pane` opens it.
 
 The pane still filters, copies, and steps back one topic on Esc. Use it when you want the previous full-screen list instead of a stack of windows.
 
@@ -61,7 +61,7 @@ An SDL `content` string is plain text unless `content-format` says otherwise. A 
 
 == Another tool
 
-A cross-tool link is resolved by running that tool's help (`tool ?:text`) and reading the text. The lookup goes through a seam, so a test can supply a known command instead of starting a process.
+A cross-tool link is resolved by running that tool's help (`tool -help/text`) and reading the text. The lookup goes through a seam, so a test can supply a known command instead of starting a process.
 
 If the tool is not on `PATH`, the link is missing and cannot be opened. A name with a path separator is not treated as a tool.
 

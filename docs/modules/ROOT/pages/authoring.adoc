@@ -23,6 +23,8 @@ command "myapp" {
 }
 ----
 
+A section named `compatibility` is merged with the built-in shell notes. Put tool-specific spellings in that section's `content`. Readers open it with `help compatibility`. See xref:compatibility.adoc[Compatibility].
+
 `content-ref` formats: `text`, `asciidoc` / `adoc`, `markdown` / `md`, `centrmark` / `cmk`, `sdl`.
 When `format` is omitted, the path extension (`.adoc`, `.md`, `.cmk`, `.sdl`) selects the converter.
 

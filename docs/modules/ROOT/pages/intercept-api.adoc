@@ -14,3 +14,20 @@ void main(string[] args) {
 ----
 
 For new D command-line tools, prefer xref:prohelp-cli::index.adoc[prohelp-cli] with a CLI router such as arsd.cli.
+
+== Modes and language
+
+`intercept` accepts `help`, `-help`, `-h`, and `--help`. A mode is a single key on `help` or `-help`:
+
+* `-help/interact` and `help/interact` open topic windows. `-help/interactive` is the same view.
+* `-help/pane` opens the single-pane viewer.
+* `-help/text` prints boxed text. So does plain `-help`.
+* `-help/json` is reserved. It returns an error until JSON help exists.
+
+`-lang de` sets the language. The order is `-lang`, then the OS locale, then English. `-help/de` is an unknown mode, not a language.
+
+`?` still opens help and is not shown in documentation. `?:i` and `?:de` still work for this release and print one deprecation line on stderr. Glued keys such as `?i` are rejected.
+
+Short forms `help/i` and `-help/i` are listed only on the xref:compatibility.adoc[compatibility] page.
+
+`prohelp.switchpath` splits `-video/codec` and `commit/options`. `prohelp.level` reads a level value (`2`, `high`, `0`). Intensity is that value. It is not a trailing `!` and not `--2`.

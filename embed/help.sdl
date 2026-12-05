@@ -25,22 +25,22 @@ command "prohelp" {
 
     section "usage" {
         summary "Integration syntax and execution patterns"
-        content "prohelp [schema.sdl] [help|?][:[locale][,mode]] [path...] [*]\nprohelp init [path] [--name NAME] [--force] [--fill]\nprohelp fill [path] [--set field=value]\nprohelp check [path] [--strict]\nprohelp wrapper status|install|uninstall [--shell=...]\nprohelp --as-help [command]"
+        content "prohelp [schema.sdl] [-help | -help/interact | -help/text | -help/pane] [-lang CODE] [path...] [*]\nprohelp init [path] [--name NAME] [--force] [--fill]\nprohelp fill [path] [--set field=value]\nprohelp check [path] [--strict]\nprohelp wrapper status|install|uninstall [--shell=...]\nprohelp --as-help [command]"
 
-        example "Built-in progressive help" "prohelp ?"
+        example "Built-in progressive help" "prohelp -help"
         example "Write a starter schema" "prohelp init --name myapp"
         example "Fill empty fields" "prohelp fill"
         example "Report missing fields" "prohelp check"
         example "Fail CI on weak schemas" "prohelp check --strict"
-        example "Shell-help setup section" "prohelp ? shell-help"
+        example "Shell-help setup section" "prohelp help shell-help"
         example "Install help() wrapper" "prohelp wrapper install"
-        example "Preview another command's help schema" "prohelp examples/tar.sdl ?"
-        example "German Interactive TUI Viewport" "prohelp ?:de,i"
+        example "Preview another command's help schema" "prohelp examples/tar.sdl -help"
+        example "German interactive help" "prohelp -lang de -help/interact"
     }
 
     section "wrapper" {
         summary "Shell function install for bash/zsh/fish/nu/pwsh (not cmd)"
-        content "Registers a `help` function that keeps builtin help for builtins and routes PATH topics through prohelp. See: prohelp ? shell-help\nWeb: https://openshellorg.github.io/prohelp/shell-help.html"
+        content "Registers a `help` function that keeps builtin help for builtins and routes PATH topics through prohelp. See: prohelp help shell-help\nWeb: https://openshellorg.github.io/prohelp/shell-help.html"
     }
 
     section "authoring" {
@@ -56,8 +56,8 @@ command "prohelp" {
         summary "Help schema interpreter mode"
         content "Pass a help.sdl file to virtualize that command's context. Rendering, navigation, and examples use the schema's command name (for example tar) instead of prohelp."
 
-        example "Preview tar help from a schema file" "prohelp examples/tar.sdl ?"
-        example "Drill into a previewed schema section" "prohelp -f myapp/help.sdl ? operations"
+        example "Preview tar help from a schema file" "prohelp examples/tar.sdl -help"
+        example "Drill into a previewed schema section" "prohelp -f myapp/help.sdl -help operations"
     }
 
     section "meta" {
@@ -81,19 +81,19 @@ command "prohelp" {
     }
 
     section "directives" {
-        summary "Help system parameters (suffixed after colon)"
+        summary "Help language and which view to open"
         inline true
 
         section "modes" {
-            summary "Output styles and viewport modes"
-            option "i" "interactive" "Opens nested topic windows. Tab moves between links, Enter opens, Esc goes back."
-            option "pane" "Provisional name. With i, forces the single-pane viewport (?:i,pane)."
-            option "text" "txt" "Launches static, Unicode-boxed Progressive Text Mode (default)"
+            summary "Which view to open"
+            option "-help/interact" "-help/interactive" "Opens nested topic windows. Tab moves between links, Enter opens, Esc goes back. -help/interactive is the same view."
+            option "-help/pane" "Opens the single-pane viewer."
+            option "-help/text" "Prints the static boxed view. This is also the default for -help."
         }
 
-        section "locales" {
-            summary "Language settings"
-            option "locale-code" "A 2-letter language code (e.g. de, es, en) to view translations"
+        section "language" {
+            summary "Language of the help text"
+            option "-lang" "A language code such as de or en-US. Resolution is -lang, then the OS locale, then English."
         }
     }
 }

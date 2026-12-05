@@ -1,0 +1,30 @@
+= Compatibility
+:description: Shells where a help spelling or an intensity spelling does not reach the program.
+
+Every tool that renders help through prohelp includes a `compatibility` topic. Open it with `tool help compatibility` or from interactive help. The page lists spellings that a shell consumes before the program sees them, and the spellings that still arrive.
+
+== What the page says
+
+Intensity is the switch's own value: `-clean 2`, `-clean high`, `-verbose 0`. `0` means off. A bare `-clean` uses that switch's default level. A trailing `!` is not intensity. `--2` and `--high` are not intensity. There is no `~` fallback.
+
+Unquoted `?` is a glob in bash and zsh (zsh reports "no matches found"). Git Bash and MSYS rewrite a one-letter switch plus a slash, so `-h/i` is not a mode, and a leading `/i` is not a mode. PowerShell splits an unquoted dotted switch such as `-video.codec` at the dot. The separator that survives those shells is `/`, as in `-video/codec` and `-help/interact`.
+
+The page names the help spellings that remain available, including the short forms `-help/i` and `help/i`. Those short forms are not repeated in the rest of this manual.
+
+== Add a note for one tool
+
+A schema may define the same section. Prohelp keeps that text under "This tool".
+
+[source,sdl]
+----
+section "compatibility" {
+    summary "Notes for this tool"
+    content "The -output value is a path."
+}
+----
+
+== Library pieces
+
+`prohelp.switchpath.parseSlashToken` splits one argv token. `-video/codec` is the switch path `video` / `codec`. `commit/options` is a topic path. A value that starts with a hyphen stays a value when the token is still quoted (`"-final.mkv"`) or when the caller applies the legacy escapes `:` and `./`.
+
+`prohelp.level.parseLevelValue` reads the next token when a switch's value is a level: a digit `0` through `9`, or `low`, `med`, or `high`. `medium` is accepted as `med`. If the token is not a level, it is an operand (`-clean Makefile`).

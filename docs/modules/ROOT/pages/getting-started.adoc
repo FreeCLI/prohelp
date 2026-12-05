@@ -18,21 +18,21 @@ dub build -c executable
 [source,powershell]
 ----
 prohelp
-prohelp ?
-prohelp ?:i
+prohelp -help
+prohelp -help/interact
 ----
 
-`?:i` opens a stack of topic windows. `?:i,pane` keeps the older single-pane viewport. The `pane` suffix is a provisional name. See xref:windows.adoc[Topic windows].
+`-help/interact` opens a stack of topic windows. `-help/interactive` is the same view. `-help/pane` opens the single-pane viewer. See xref:windows.adoc[Topic windows].
 
 == Preview mode (schema interpreter)
 
 [source,powershell]
 ----
-prohelp examples/tar.sdl ?
-prohelp examples/tar.sdl ? operations
-prohelp -f myapp/help.sdl ?:de,i
-prohelp examples/help.md ?
-prohelp examples/help.adoc ?
+prohelp examples/tar.sdl -help
+prohelp examples/tar.sdl -help operations
+prohelp -f myapp/help.sdl -lang de -help/interact
+prohelp examples/help.md -help
+prohelp examples/help.adoc -help
 ----
 
 See xref:authoring.adoc[Authoring schemas] for Markdown/AsciiDoc/CentrMark whole-document schemas and `content-ref` formats.

@@ -51,7 +51,7 @@ https://github.com/openshellorg/prohelp/issues
 
 == See also
 
-* `prohelp ? shell-help` — same content in the TUI / text help tree
+* `prohelp help shell-help` — same content in the interactive / text help tree
 * `prohelp wrapper status|install|uninstall`
-* `prohelp ? meta` — schema metadata and Markdown/AsciiDoc authoring
+* `prohelp help meta` — schema metadata and Markdown/AsciiDoc authoring
 * Examples: `examples/help.md`, `examples/help.adoc`, `examples/content-centrmark.cmk`
