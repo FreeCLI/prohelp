@@ -16,7 +16,7 @@ The README contents list now sits under the header inside the expander.
 
 ## Release History
 
-* **2026-12-05** — [Help modes, -lang, and compatibility](changelog-details/2026-12-05%20-%20help-slash-modes-lang.md): `-help/interact`, `help/interact`, and the alias `-help/interactive` open topic windows. `-lang` selects the language. `-help/pane` opens the single-pane viewer. Every tool gains a `compatibility` topic. Colon forms warn for one release.
+* **2026-12-05** — 0.3.0 — [Help modes, -lang, and compatibility](changelog-details/2026-12-05%20-%20help-slash-modes-lang.md): `-help/interact`, `help/interact`, and the alias `-help/interactive` open topic windows. `-lang` selects the language. `-help/pane` opens the single-pane viewer. Every tool gains a `compatibility` topic. Colon forms warn for one release.
 
 * **2026-12-05** — [Nested topic windows](changelog-details/2026-12-05%20-%20nested-help-windows.md): interactive help opens a document-model window stack with topic paths and cross-tool links. `-help/pane` keeps the single-pane viewer.
 
