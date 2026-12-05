@@ -9,14 +9,7 @@ import prohelp.parser;
 import prohelp.renderer;
 import prohelp.clipboard;
 import prohelp.console;
-
-version(Windows) {
-    import core.sys.windows.windows;
-} else {
-    import core.sys.posix.termios;
-    import core.sys.posix.unistd;
-    import core.sys.posix.sys.select;
-}
+import prohelp.tuiinput;
 
 public class TUIState {
     Command cmd;
@@ -81,23 +74,11 @@ public class TUIState {
     }
 }
 
-// Global hook to restore console state on POSIX
-version(Posix) {
-    private termios originalTermios;
-    private bool termiosSaved = false;
-
-    extern(C) void restoreTerminalPOSIX() {
-        if (termiosSaved) {
-            tcsetattr(STDIN_FILENO, TCSANOW, &originalTermios);
-        }
-    }
-}
-
-// Starts the full-screen human TUI browser
+// Starts the full-screen human TUI browser (single-pane fallback).
 public void launchInteractiveTUI(Command cmd, string[] initialPath, string localeCode) {
     prepareConsoleOutput();
     TUIState state = new TUIState(cmd, localeCode);
-    
+
     // Drill down to initial path if provided
     if (initialPath.length > 0) {
         Section cur = state.activeSection;
@@ -116,51 +97,14 @@ public void launchInteractiveTUI(Command cmd, string[] initialPath, string local
         }
     }
 
-    // Set up console raw modes
-    version(Windows) {
-        HANDLE hInput = GetStdHandle(STD_INPUT_HANDLE);
-        HANDLE hOutput = GetStdHandle(STD_OUTPUT_HANDLE);
-        DWORD origInputMode, origOutputMode;
-        GetConsoleMode(hInput, &origInputMode);
-        GetConsoleMode(hOutput, &origOutputMode);
-
-        // Enable raw input, disable standard editing/echoing, enable virtual terminal processing (TrueColor)
-        SetConsoleMode(hInput, origInputMode & ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT));
-        SetConsoleMode(hOutput, origOutputMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-
-        scope(exit) {
-            SetConsoleMode(hInput, origInputMode);
-            SetConsoleMode(hOutput, origOutputMode);
-            // Clear screen on exit
-            write("\033[2J\033[H");
-            stdout.flush();
+    runRawSession({
+        bool running = true;
+        state.updateTerminalSize();
+        while (running) {
+            renderTUIFrame(state);
+            running = processKeyboardInput(state);
         }
-    } else {
-        termios raw;
-        tcgetattr(STDIN_FILENO, &originalTermios);
-        termiosSaved = true;
-        
-        raw = originalTermios;
-        raw.c_lflag &= ~(ICANON | ECHO | ISIG); // Raw input, disable echo & signals
-        tcsetattr(STDIN_FILENO, TCSANOW, &raw);
-
-        scope(exit) {
-            restoreTerminalPOSIX();
-            write("\033[2J\033[H");
-            stdout.flush();
-        }
-    }
-
-    // TUI Loop
-    bool running = true;
-    state.updateTerminalSize();
-    
-    while (running) {
-        renderTUIFrame(state);
-        
-        // Wait for keyboard inputs
-        running = processKeyboardInput(state);
-    }
+    });
 }
 
 private void renderTUIFrame(TUIState state) {
@@ -346,202 +290,21 @@ private string extractMarkdownFromBuffer(TUIState state) {
 }
 
 private bool processKeyboardInput(TUIState state) {
-    version(Windows) {
-        HANDLE hInput = GetStdHandle(STD_INPUT_HANDLE);
-        INPUT_RECORD[128] records;
-        DWORD read;
-        
-        if (ReadConsoleInputW(hInput, records.ptr, 128, &read)) {
-            foreach (i; 0 .. read) {
-                if (records[i].EventType == KEY_EVENT) {
-                    auto keyEvent = records[i].Event.KeyEvent;
-                    
-                    // Capture Shift release toggle exactly as requested
-                    if (keyEvent.wVirtualKeyCode == VK_SHIFT) {
-                        if (!keyEvent.bKeyDown) {
-                            state.highlightMode = !state.highlightMode;
-                            if (state.highlightMode) {
-                                state.selectStartRow = state.selectedIndex + 3 - state.scrollOffset;
-                                state.selectStartCol = 4;
-                                state.selectEndRow = state.selectStartRow;
-                                state.selectEndCol = state.width - 4;
-                            } else {
-                                state.selectStartRow = -1;
-                            }
-                        }
-                        return true;
-                    }
-
-                    // Process on key down
-                    if (keyEvent.bKeyDown) {
-                        wchar ch = keyEvent.uChar.UnicodeChar;
-                        WORD vk = keyEvent.wVirtualKeyCode;
-                        DWORD ctrl = keyEvent.dwControlKeyState;
-
-                        // Ctrl+Esc to exit
-                        if (vk == VK_ESCAPE && (ctrl & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED))) {
-                            return false;
-                        }
-                        
-                        // Ctrl+C copy
-                        if (vk == 'C' && (ctrl & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED))) {
-                            if (state.highlightMode && state.selectStartRow != -1) {
-                                string md = extractMarkdownFromBuffer(state);
-                                copyToClipboard(md);
-                            }
-                            return true;
-                        }
-
-                        // Ctrl+F focus find
-                        if (vk == 'F' && (ctrl & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED))) {
-                            state.searchFocused = true;
-                            state.searchQuery = "";
-                            state.highlightMode = false;
-                            return true;
-                        }
-
-                        if (state.highlightMode) {
-                            // Highlight mode adjustments
-                            if (vk == VK_UP) {
-                                state.selectEndRow = max(0, state.selectEndRow - 1);
-                            } else if (vk == VK_DOWN) {
-                                state.selectEndRow = min(state.height - 1, state.selectEndRow + 1);
-                            } else if (vk == VK_LEFT) {
-                                state.selectEndCol = max(0, state.selectEndCol - 1);
-                            } else if (vk == VK_RIGHT) {
-                                state.selectEndCol = min(state.width - 1, state.selectEndCol + 1);
-                            } else if (vk == VK_ESCAPE) {
-                                state.highlightMode = false;
-                                state.selectStartRow = -1;
-                            }
-                        } else {
-                            // Standard Navigation and Typing
-                            if (vk == VK_UP) {
-                                if (state.selectedIndex > 0) state.selectedIndex--;
-                            } else if (vk == VK_DOWN) {
-                                state.selectedIndex++;
-                            } else if (vk == VK_ESCAPE) {
-                                if (state.searchQuery.length > 0) {
-                                    state.searchQuery = "";
-                                } else if (state.path.length > 0) {
-                                    // Backtrack one level
-                                    state.path.popBack();
-                                    state.activeSection = state.cmd.findSection(state.path);
-                                    if (state.activeSection is null) {
-                                        // Back to root
-                                        auto rootSec = new Section();
-                                        rootSec.name = state.cmd.name;
-                                        rootSec.summary = state.cmd.summary;
-                                        rootSec.content = state.cmd.description;
-                                        rootSec.subsections = state.cmd.sections;
-                                        state.activeSection = rootSec;
-                                    }
-                                }
-                            } else if (vk == VK_RETURN) {
-                                // Drill down
-                                if (state.selectedIndex < state.filteredItemNames.length) {
-                                    string selectName = state.filteredItemNames[state.selectedIndex];
-                                    foreach (sub; state.activeSection.subsections) {
-                                        if (sub.name == selectName) {
-                                            state.path ~= sub.name;
-                                            state.activeSection = sub;
-                                            state.selectedIndex = 0;
-                                            state.searchQuery = "";
-                                            break;
-                                        }
-                                    }
-                                }
-                            } else if (vk == VK_BACK) {
-                                if (state.searchQuery.length > 0) {
-                                    state.searchQuery = state.searchQuery[0 .. $ - 1];
-                                }
-                            } else if (ch >= 32 && ch < 127) {
-                                state.searchQuery ~= ch.to!string;
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    auto keys = pollKeyBatch();
+    if (!keys.length)
         return true;
-    } else {
-        // POSIX keyboard processing
-        char[16] buf;
-        ssize_t n = read(STDIN_FILENO, buf.ptr, 16);
-        if (n <= 0) return true;
-
-        // ANSI escape parser
-        if (buf[0] == '\033') {
-            if (n == 1) {
-                // Raw Escape key
-                if (state.highlightMode) {
-                    state.highlightMode = false;
-                    state.selectStartRow = -1;
-                } else if (state.searchQuery.length > 0) {
-                    state.searchQuery = "";
-                } else if (state.path.length > 0) {
-                    // Backtrack
-                    state.path.popBack();
-                    state.activeSection = state.cmd.findSection(state.path);
-                    if (state.activeSection is null) {
-                        auto rootSec = new Section();
-                        rootSec.name = state.cmd.name;
-                        rootSec.summary = state.cmd.summary;
-                        rootSec.content = state.cmd.description;
-                        rootSec.subsections = state.cmd.sections;
-                        state.activeSection = rootSec;
-                    }
-                    state.selectedIndex = 0;
-                }
-                return true;
-            }
-
-            // Arrow keys
-            if (buf[1] == '[') {
-                char code = buf[2];
-                if (state.highlightMode) {
-                    if (code == 'A') state.selectEndRow = max(0, state.selectEndRow - 1); // Up
-                    else if (code == 'B') state.selectEndRow = min(state.height - 1, state.selectEndRow + 1); // Down
-                    else if (code == 'D') state.selectEndCol = max(0, state.selectEndCol - 1); // Left
-                    else if (code == 'C') state.selectEndCol = min(state.width - 1, state.selectEndCol + 1); // Right
-                } else {
-                    if (code == 'A') {
-                        if (state.selectedIndex > 0) state.selectedIndex--;
-                    } else if (code == 'B') {
-                        state.selectedIndex++;
-                    }
-                }
-                return true;
-            }
-            return true;
-        }
-
-        // Ctrl+Esc raw byte representation fallback: Ctrl+[ is 27, which we handled.
-        // POSIX raw signals Ctrl+C (value 3)
-        if (buf[0] == 3) {
-            if (state.highlightMode && state.selectStartRow != -1) {
-                string md = extractMarkdownFromBuffer(state);
-                copyToClipboard(md);
-                return true;
-            }
-            return false; // Exit if not in highlight mode
-        }
-
-        // Ctrl+F (value 6)
-        if (buf[0] == 6) {
-            state.searchFocused = true;
-            state.searchQuery = "";
-            state.highlightMode = false;
-            return true;
-        }
-
-        // Ctrl+Esc replacement on POSIX (let's check for standard Ctrl+K or custom key or just 'q' to quit)
-        if (buf[0] == 'q' && !state.highlightMode) {
+    foreach (key; keys) {
+        if (!applyPagerKey(state, key))
             return false;
-        }
+    }
+    return true;
+}
 
-        // Highlight toggle alternate 'v' key for POSIX (since VK_SHIFT is Windows-specific)
-        if (buf[0] == 'v') {
+private bool applyPagerKey(TUIState state, Key key) {
+    switch (key.code) {
+        case KeyCode.none:
+            return true;
+        case KeyCode.highlightToggle:
             state.highlightMode = !state.highlightMode;
             if (state.highlightMode) {
                 state.selectStartRow = state.selectedIndex + 3 - state.scrollOffset;
@@ -552,43 +315,104 @@ private bool processKeyboardInput(TUIState state) {
                 state.selectStartRow = -1;
             }
             return true;
-        }
-
-        if (state.highlightMode) {
-            return true; // Ignore typing in highlight mode
-        }
-
-        if (buf[0] == 10 || buf[0] == 13) {
-            // Enter key
-            if (state.selectedIndex < state.filteredItemNames.length) {
-                string selectName = state.filteredItemNames[state.selectedIndex];
-                foreach (sub; state.activeSection.subsections) {
-                    if (sub.name == selectName) {
-                        state.path ~= sub.name;
-                        state.activeSection = sub;
-                        state.selectedIndex = 0;
-                        state.searchQuery = "";
-                        break;
-                    }
+        case KeyCode.ctrlEsc:
+            return false;
+        case KeyCode.ctrlC:
+            version (Windows) {
+                if (state.highlightMode && state.selectStartRow != -1)
+                    copyToClipboard(extractMarkdownFromBuffer(state));
+                return true;
+            } else {
+                if (state.highlightMode && state.selectStartRow != -1) {
+                    copyToClipboard(extractMarkdownFromBuffer(state));
+                    return true;
                 }
+                return false;
+            }
+        case KeyCode.ctrlF:
+            state.searchFocused = true;
+            state.searchQuery = "";
+            state.highlightMode = false;
+            return true;
+        case KeyCode.up:
+            if (state.highlightMode)
+                state.selectEndRow = max(0, state.selectEndRow - 1);
+            else if (state.selectedIndex > 0)
+                state.selectedIndex--;
+            return true;
+        case KeyCode.down:
+            if (state.highlightMode)
+                state.selectEndRow = min(state.height - 1, state.selectEndRow + 1);
+            else
+                state.selectedIndex++;
+            return true;
+        case KeyCode.left:
+            if (state.highlightMode)
+                state.selectEndCol = max(0, state.selectEndCol - 1);
+            return true;
+        case KeyCode.right:
+            if (state.highlightMode)
+                state.selectEndCol = min(state.width - 1, state.selectEndCol + 1);
+            return true;
+        case KeyCode.escape:
+            if (state.highlightMode) {
+                state.highlightMode = false;
+                state.selectStartRow = -1;
+            } else if (state.searchQuery.length > 0) {
+                state.searchQuery = "";
+            } else if (state.path.length > 0) {
+                popPagerLevel(state);
+                version (Posix)
+                    state.selectedIndex = 0;
             }
             return true;
-        }
-
-        if (buf[0] == 127 || buf[0] == 8) {
-            // Backspace
-            if (state.searchQuery.length > 0) {
+        case KeyCode.enter:
+            if (!state.highlightMode)
+                drillPager(state);
+            return true;
+        case KeyCode.backspace:
+            if (!state.highlightMode && state.searchQuery.length > 0)
                 state.searchQuery = state.searchQuery[0 .. $ - 1];
+            return true;
+        case KeyCode.character:
+            version (Posix) {
+                if (key.ch == 'q' && !state.highlightMode)
+                    return false;
             }
+            if (state.highlightMode)
+                return true;
+            if (key.ch >= 32 && key.ch < 127)
+                state.searchQuery ~= key.ch.to!string;
             return true;
-        }
-
-        // Regular character typing
-        if (buf[0] >= 32 && buf[0] < 127) {
-            state.searchQuery ~= buf[0].to!string;
+        default:
             return true;
-        }
+    }
+}
 
-        return true;
+private void popPagerLevel(TUIState state) {
+    state.path.popBack();
+    state.activeSection = state.cmd.findSection(state.path);
+    if (state.activeSection is null) {
+        auto rootSec = new Section();
+        rootSec.name = state.cmd.name;
+        rootSec.summary = state.cmd.summary;
+        rootSec.content = state.cmd.description;
+        rootSec.subsections = state.cmd.sections;
+        state.activeSection = rootSec;
+    }
+}
+
+private void drillPager(TUIState state) {
+    if (state.selectedIndex >= state.filteredItemNames.length)
+        return;
+    string selectName = state.filteredItemNames[state.selectedIndex];
+    foreach (sub; state.activeSection.subsections) {
+        if (sub.name == selectName) {
+            state.path ~= sub.name;
+            state.activeSection = sub;
+            state.selectedIndex = 0;
+            state.searchQuery = "";
+            break;
+        }
     }
 }
