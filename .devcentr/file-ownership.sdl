@@ -1,0 +1,13 @@
+catalog "file-ownership" version "1" {
+  owner "openshellorg/prohelp" {
+    repository "https://github.com/openshellorg/prohelp"
+    file "help.sdl" {
+      scope sole
+      role "Prohelp's own progressive-help schema for the prohelp command."
+    }
+    file "embed/help.sdl" {
+      scope sole
+      role "Embedded copy of the prohelp command schema compiled into the preview binary."
+    }
+  }
+}

@@ -11,6 +11,8 @@ import prohelp.parser;
 import prohelp.renderer;
 import prohelp.locale;
 import prohelp.pager;
+import prohelp.windowtui;
+import prohelp.topicpath;
 import prohelp.embedded;
 import prohelp.registration;
 import prohelp.nudge;
@@ -66,28 +68,21 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
     warnMissingCommandMetadata(cmd, schemaLabel, isStdoutTTY());
 
     string localeCode = getSystemLocale();
-    bool useTUI = false;
+    auto suffix = parseHelpSuffix(configSuffix);
+    bool useTUI = suffix.interactive;
+    // Provisional (2026-12-05): `pane` forces the single-pane viewport (`?:i,pane`).
+    bool forceSinglePane = suffix.forceSinglePane;
 
-    if (configSuffix.length > 0) {
-        string[] options = configSuffix.split(",");
-        foreach (opt; options) {
-            opt = opt.strip().toLower();
-            if (opt == "i" || opt == "interactive" || opt == "viewport" || opt == "tui") {
-                useTUI = true;
-            } else if (opt == "text" || opt == "txt" || opt == "static") {
-                useTUI = false;
-            } else if (opt == "?") {
-                writeln("Available translations in " ~ schemaLabel ~ ":");
-                writeln("  - en (Default English)");
-                foreach (lang; cmd.locales.keys) {
-                    writeln("  - " ~ lang);
-                }
-                return true;
-            } else {
-                localeCode = opt;
-            }
+    if (suffix.listLocales) {
+        writeln("Available translations in " ~ schemaLabel ~ ":");
+        writeln("  - en (Default English)");
+        foreach (lang; cmd.locales.keys) {
+            writeln("  - " ~ lang);
         }
+        return true;
     }
+    if (suffix.locale.length)
+        localeCode = suffix.locale;
 
     string[] path;
     bool dumpSubtree = false;
@@ -100,6 +95,8 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
             path ~= token;
         }
     }
+
+    path = normalizeTopicArgs(path);
 
     if (path.length == 1 && path[0] == "?") {
         writeln("Available languages in " ~ schemaLabel ~ ":");
@@ -114,6 +111,14 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
         localeCode = "en";
     }
 
+    TopicPath directCross;
+    bool crossInitial = false;
+    if (path.length == 1) {
+        directCross = parseTopicTarget(path[0]);
+        if (directCross.tool.length)
+            crossInitial = true;
+    }
+
     Section targetSection;
     if (path.length == 0) {
         auto rootSec = new Section();
@@ -125,7 +130,7 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
         if (!invokedAsHelpWrapper()) {
             warnIfHelpWrapperMissing(isStdoutTTY());
         }
-    } else {
+    } else if (!crossInitial) {
         targetSection = cmd.findSection(path);
         if (targetSection is null) {
             writefln("prohelp error: Category path '%s' not found.", path.join(" > "));
@@ -133,8 +138,17 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
         }
     }
 
+    bool windowMode = useTUI && isStdoutTTY() && !forceSinglePane;
+    if (crossInitial && !windowMode) {
+        writefln("prohelp error: Category path '%s' not found.", directCross.display());
+        return true;
+    }
+
     if (useTUI && isStdoutTTY()) {
-        launchInteractiveTUI(cmd, path, localeCode);
+        if (forceSinglePane)
+            launchInteractiveTUI(cmd, path, localeCode);
+        else
+            launchWindowTUI(cmd, path, localeCode);
     } else {
         bool color = isStdoutTTY();
 
@@ -148,6 +162,60 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
     }
 
     return true;
+}
+
+/**
+ * Suffix after `?:`. `pane` is provisional: with interactive mode it forces
+ * the single-pane viewport (`?:i,pane`). Nested windows are the default.
+ */
+private struct HelpSuffix {
+    bool interactive;
+    bool forceSinglePane;
+    bool listLocales;
+    string locale;
+}
+
+private HelpSuffix parseHelpSuffix(string configSuffix) {
+    HelpSuffix s;
+    if (!configSuffix.length)
+        return s;
+    foreach (opt; configSuffix.split(",")) {
+        opt = opt.strip().toLower();
+        if (!opt.length)
+            continue;
+        if (opt == "i" || opt == "interactive" || opt == "viewport" || opt == "tui")
+            s.interactive = true;
+        else if (opt == "text" || opt == "txt" || opt == "static")
+            s.interactive = false;
+        else if (opt == "pane")
+            s.forceSinglePane = true;
+        else if (opt == "?")
+            s.listLocales = true;
+        else
+            s.locale = opt;
+    }
+    return s;
+}
+
+unittest {
+    auto nested = parseHelpSuffix("i");
+    assert(nested.interactive);
+    assert(!nested.forceSinglePane);
+
+    auto pane = parseHelpSuffix("i,pane");
+    assert(pane.interactive && pane.forceSinglePane);
+
+    auto swapped = parseHelpSuffix("pane,i");
+    assert(swapped.interactive && swapped.forceSinglePane);
+
+    auto text = parseHelpSuffix("i,text");
+    assert(!text.interactive);
+
+    auto loc = parseHelpSuffix("de,i");
+    assert(loc.interactive && loc.locale == "de");
+
+    auto list = parseHelpSuffix("?");
+    assert(list.listLocales);
 }
 
 private void printSubtreeRecursive(Command cmd, Section sec, string[] path, string localeCode, bool enableColor) {

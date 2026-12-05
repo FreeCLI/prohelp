@@ -86,7 +86,8 @@ command "prohelp" {
 
         section "modes" {
             summary "Output styles and viewport modes"
-            option "i" "interactive" "Launches full-screen TUI with alphanumeric filter and Ctrl+C copy"
+            option "i" "interactive" "Opens nested topic windows. Tab moves between links, Enter opens, Esc goes back."
+            option "pane" "Provisional name. With i, forces the single-pane viewport (?:i,pane)."
             option "text" "txt" "Launches static, Unicode-boxed Progressive Text Mode (default)"
         }
 

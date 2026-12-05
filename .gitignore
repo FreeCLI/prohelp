@@ -49,6 +49,8 @@ build/
 !examples/*.adoc
 !examples/*.markdown
 !changelog-details/*.md
+!.devcentr/
+!.devcentr/file-ownership.sdl
 !docs/**
 !docs/**/*.adoc
 !docs/**/*.yml
