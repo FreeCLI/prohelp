@@ -322,7 +322,7 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
 
     if (sec.subsections.length > 0) {
         sb.put(framedDivider(
-            " Sections (Run: '" ~ cmd.name ~ " ?:<section>' to view) ",
+            " Sections (Run: '" ~ cmd.name ~ " help <section>' to view) ",
             contentWidth, bx, enableColor));
 
         foreach (sub; sec.subsections) {
@@ -375,7 +375,7 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
 
     sb.put(framedDivider(" Info ", contentWidth, bx, enableColor));
     sb.put(framedRow(
-        "  Locale: " ~ localeCode ~ "   |   (?:i for interactive)",
+        "  Locale: " ~ localeCode ~ "   |   (-help/interact for interactive help)",
         contentWidth, bx, enableColor));
     sb.put(framedRow(
         "  Escape: Filename 'help' or '?' can be passed as './help' or './?'",

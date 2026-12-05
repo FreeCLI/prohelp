@@ -20,17 +20,6 @@ private bool isSchemaPath(string arg) {
     return isHelpSchemaPath(arg);
 }
 
-private bool isHelpTrigger(string arg) {
-    string lower = arg.toLower();
-    string[] triggers = ["?", "help", "--help", "-h", "--?"];
-    foreach (trigger; triggers) {
-        if (lower == trigger || lower.startsWith(trigger ~ ":")) {
-            return true;
-        }
-    }
-    return false;
-}
-
 private InterceptConfig parseCliConfig(ref string[] args) {
     InterceptConfig config;
 
@@ -113,19 +102,19 @@ void main(string[] argv) {
 
     string[] helpArgs;
     if (tail.length == 0) {
-        helpArgs = [program, "?"];
-    } else if (isHelpTrigger(tail[0])) {
+        helpArgs = [program, "-help"];
+    } else if (isHelpInvocation([program] ~ tail)) {
         helpArgs = [program] ~ tail;
     } else {
         stderr.writeln("prohelp error: Unrecognized arguments.");
-        stderr.writeln("Run 'prohelp ?' for built-in help, or:");
+        stderr.writeln("Run 'prohelp -help' for built-in help, or:");
         stderr.writeln("  prohelp init [--name myapp] [--fill]");
         stderr.writeln("  prohelp fill [help.sdl]");
         stderr.writeln("  prohelp check [help.sdl] [--strict]");
         stderr.writeln("  prohelp wrapper install");
         stderr.writeln("  prohelp --as-help <command>");
-        stderr.writeln("  prohelp path/to/help.sdl ?");
-        stderr.writeln("  prohelp path/to/help.md ?");
+        stderr.writeln("  prohelp path/to/help.sdl -help");
+        stderr.writeln("  prohelp path/to/help.md -help");
         return;
     }
 

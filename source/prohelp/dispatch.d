@@ -100,7 +100,7 @@ private void printCrosslinks(string command) {
     writefln("  about %s", command);
     writefln("  info %s", command);
     writefln("  man %s", command);
-    writefln("  prohelp ? shell-help   # configure shell help wrapper");
+    writefln("  prohelp help shell-help   # configure shell help wrapper");
     writeln();
 }
 
@@ -123,7 +123,7 @@ public int runAsHelp(string[] topics) {
         writeln("       prohelp --as-help <command>");
         writeln();
         writeln("Configure wrapper:  prohelp wrapper install");
-        writeln("Learn more:         prohelp ? shell-help");
+        writeln("Learn more:         prohelp help shell-help");
         writeln("Web:                ", shellHelpDocsUrl);
         return 0;
     }
@@ -149,7 +149,7 @@ public int runAsHelp(string[] topics) {
         auto schema = findAdjacentHelpSchema(chosen);
         if (schema.length) {
             if (orient !is null) write(renderOrientationCard(orient, false));
-            string[] helpArgs = [command, "?"];
+            string[] helpArgs = [command, "-help"];
             if (nav.length) helpArgs ~= nav;
             intercept(helpArgs, InterceptConfig.fromFile(schema));
             printCrosslinks(command);

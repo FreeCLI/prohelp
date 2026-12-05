@@ -194,7 +194,7 @@ public int wrapperStatus() {
     writeln("Docs: ", shellHelpDocsUrl);
     if (!s.looksConfigured) {
         writeln("Run:  prohelp wrapper install");
-        writeln("Or:   prohelp ? shell-help");
+        writeln("Or:   prohelp help shell-help");
     }
     return s.looksConfigured ? 0 : 1;
 }

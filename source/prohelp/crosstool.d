@@ -15,7 +15,7 @@ import std.string;
  * Loads another tool's help.
  *
  * Tests pass a stand-in. The default checks PATH and, when the tool is
- * installed, runs `tool ?:text` and reads the text. A tool that is not
+ * installed, runs `tool -help/text` and reads the text. A tool that is not
  * installed yields no command; callers render the link as missing and do
  * not follow it.
  *
@@ -99,7 +99,7 @@ string captureToolHelp(string tool, string[] topicPath) {
         return "";
     string[] args;
     args ~= tool;
-    args ~= "?:text";
+    args ~= "-help/text";
     foreach (seg; topicPath) {
         if (seg.canFind("\0"))
             return "";

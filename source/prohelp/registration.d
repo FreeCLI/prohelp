@@ -90,7 +90,7 @@ void warnIfHelpWrapperMissing(bool enableColor = true) {
     stderr.writeln(yellow, bold, "prohelp notice:", reset, " the shell `help` wrapper is not active in this session.");
     stderr.writeln(dim, "  Builtins still use the shell's own help; PATH commands need the wrapper.", reset);
     stderr.writeln(dim, "  Docs: ", shellHelpDocsUrl, reset);
-    stderr.writeln(dim, "  Setup:  prohelp ? shell-help", reset);
+    stderr.writeln(dim, "  Setup:  prohelp help shell-help", reset);
     stderr.writeln(dim, "          prohelp wrapper status", reset);
     stderr.writeln(dim, "          prohelp wrapper install", reset);
     stderr.writeln(dim, "  If a package installed prohelp without the wrapper, that is an installer/", reset);
