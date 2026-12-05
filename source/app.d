@@ -7,7 +7,7 @@ import std.stdio;
 import prohelp.check;
 import prohelp.config;
 import prohelp.dispatch;
-import prohelp.intercept;
+import prohelp.intercept : interceptHelp, isHelpInvocation, InterceptKind;
 import prohelp.registration;
 import prohelp.scaffold;
 import prohelp.wrapper;
@@ -118,5 +118,9 @@ void main(string[] argv) {
         return;
     }
 
-    intercept(helpArgs, config);
+    auto helpResult = interceptHelp(helpArgs, config);
+    if (helpResult.kind == InterceptKind.usageError) {
+        import core.stdc.stdlib : exit;
+        exit(2);
+    }
 }

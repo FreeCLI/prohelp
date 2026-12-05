@@ -1,0 +1,9 @@
+# 2026-12-05 — Usage errors, level values, and content-ref (0.3.1)
+
+* A level switch takes 0 or 1 values. The next token is the value only when it is in the declared set: digits `0` through `9`, and the names the tool still allows among `low`, `med`, and `high`. `medium` is not a level. `parseLevelValue` takes a `LevelSet` for a narrower set. A token outside the set is an operand.
+* `interceptHelp` returns whether help was shown (exit 0) or the arguments were a usage error (exit 2). Unknown modes, two help modes, an empty mode, `-h/i`, a bad or repeated `-lang`, and an unknown topic are usage errors. `intercept` still returns true for both, so older callers keep compiling.
+* `-help/json` and `help/json` print the command tree as JSON: name, title, summary, description, homepage, docs, issues, locale, and sections. Option level detail from the help standard is not in that JSON yet.
+* `-lang` accepts BCP 47, POSIX-style, and hyphenless codes. A codeset or modifier (`en_US.UTF-8`) is a usage error. A well-formed code with no matching help falls back, with a notice. `de-AT` falls back to `de` with a notice when only `de` is in the document.
+* A `content-ref` is resolved against the schema file's directory, then beside the executable. An embedded schema uses a body compiled into the program. The working directory is not a base, so an installed `prohelp` does not look for `docs/shell-help.adoc` in the folder you ran it from.
+* The built-in compatibility topic lists verified shells, spellings that do not arrive, spellings that always work, a quoting fact, and how `/` is written on a legacy shell. It does not teach `~` as a fallback.
+* Colon forms such as `?:i` still warn and work for this release. Glued `?i` does the same for this release. That glued-key warning is provisional.

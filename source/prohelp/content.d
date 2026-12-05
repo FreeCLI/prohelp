@@ -8,6 +8,52 @@ import std.file;
 import std.path;
 import std.string;
 
+/**
+ * Raw body for a content-ref that is compiled into the program.
+ * Set by the executable build. Null in a plain library link.
+ */
+string function(string refPath) embeddedContentProvider;
+
+/// Directory of this process's executable, or empty when that path is unavailable.
+string executableDirectory() {
+    try {
+        return dirName(thisExePath());
+    } catch (Exception) {
+        return "";
+    }
+}
+
+/**
+ * Find a content-ref file. Absolute paths are used as given.
+ * Relative paths are tried under the schema directory, then beside the
+ * executable. The working directory is not a base.
+ */
+string locateContentRef(string schemaDir, string refPath) {
+    if (!refPath.length)
+        return "";
+    try {
+        if (isAbsolute(refPath))
+            return (exists(refPath) && isFile(refPath)) ? refPath : "";
+    } catch (Exception) {
+        return "";
+    }
+    string[] bases;
+    if (schemaDir.length)
+        bases ~= schemaDir;
+    auto exe = executableDirectory();
+    if (exe.length && !bases.canFind(exe))
+        bases ~= exe;
+    foreach (base; bases) {
+        auto full = buildNormalizedPath(base, refPath);
+        try {
+            if (exists(full) && isFile(full))
+                return full;
+        } catch (Exception) {
+        }
+    }
+    return "";
+}
+
 /// How external body text is interpreted when pulled into a section.
 enum ContentFormat {
     text,
@@ -44,11 +90,20 @@ ContentFormat inferContentFormat(string refPath, string explicitFormat = "") {
  * authoring source (e.g. AsciiDoc or CentrMark) and referencing it from help.sdl.
  */
 string loadContentRef(string schemaDir, string refPath, ContentFormat fmt) {
-    auto full = buildNormalizedPath(schemaDir, refPath);
-    if (!exists(full) || !isFile(full)) {
-        throw new Exception("prohelp content-ref not found: " ~ full);
+    auto full = locateContentRef(schemaDir, refPath);
+    if (!full.length) {
+        auto shown = schemaDir.length ? buildNormalizedPath(schemaDir, refPath) : refPath;
+        throw new Exception("prohelp content-ref not found: " ~ shown);
     }
-    string raw = readText(full);
+    return readContentFile(full, fmt);
+}
+
+string readContentFile(string fullPath, ContentFormat fmt) {
+    string raw = readText(fullPath);
+    return renderContentBody(raw, fmt);
+}
+
+string renderContentBody(string raw, ContentFormat fmt) {
     final switch (fmt) with (ContentFormat) {
         case text:
         case sdl:

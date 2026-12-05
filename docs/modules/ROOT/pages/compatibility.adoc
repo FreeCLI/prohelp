@@ -27,4 +27,4 @@ section "compatibility" {
 
 `prohelp.switchpath.parseSlashToken` splits one argv token. `-video/codec` is the switch path `video` / `codec`. `commit/options` is a topic path. A value that starts with a hyphen stays a value when the token is still quoted (`"-final.mkv"`) or when the caller applies the legacy escapes `:` and `./`.
 
-`prohelp.level.parseLevelValue` reads the next token when a switch's value is a level: a digit `0` through `9`, or `low`, `med`, or `high`. `medium` is accepted as `med`. If the token is not a level, it is an operand (`-clean Makefile`).
+`prohelp.level.parseLevelValue` reads the next token when a switch's value is a level. The shared set is a digit `0` through `9`, or `low`, `med`, or `high`. Pass a `LevelSet` to declare a narrower set. A token outside the set, including `medium`, is an operand (`-clean Makefile`).

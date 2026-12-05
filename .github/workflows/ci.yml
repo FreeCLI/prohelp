@@ -30,6 +30,9 @@ jobs:
       - name: Build library
         run: dub build -c library
 
+      - name: Test library
+        run: dub test
+
       - name: Build prohelp preview CLI
         run: dub build -c executable --build=release
 

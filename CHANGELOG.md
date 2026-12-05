@@ -8,6 +8,8 @@ This project maintains a structured release history with links to detailed relea
 
 ## 2026-12-05
 
+0.3.1. A level value is only `0` through `9`, `low`, `med`, or `high`, and a tool can declare a narrower set. `medium` is an operand. Usage errors from help (unknown mode, two modes, a bad `-lang`, an unknown topic) are a result the process can exit 2 on. `-help/json` prints JSON. A content-ref is read beside the schema or the executable, not from the working directory. The compatibility topic names the shells that swallow a spelling.
+
 Help modes are `-help/interact` and `help/interact`. `-help/interactive` is the same view. `-lang de` sets the language. `-help/pane` opens the single-pane viewer. Colon forms such as `?:i` print one deprecation line and still work for this release.
 
 ## 2026-11-15
@@ -15,6 +17,8 @@ Help modes are `-help/interact` and `help/interact`. `-help/interactive` is the 
 The README contents list now sits under the header inside the expander.
 
 ## Release History
+
+* **2026-12-05** — 0.3.1 — [Usage errors, level values, and content-ref](changelog-details/2026-12-05%20-%20spec-alignment-0.3.1.md): level values stay inside the declared set. `interceptHelp` reports exit code 2 for a usage error. `-help/json` prints JSON. Content refs resolve beside the schema or the executable.
 
 * **2026-12-05** — 0.3.0 — [Help modes, -lang, and compatibility](changelog-details/2026-12-05%20-%20help-slash-modes-lang.md): `-help/interact`, `help/interact`, and the alias `-help/interactive` open topic windows. `-lang` selects the language. `-help/pane` opens the single-pane viewer. Every tool gains a `compatibility` topic. Colon forms warn for one release.
 

@@ -127,6 +127,92 @@ private bool allAlpha(string s) {
     return true;
 }
 
+/**
+ * CH-29 / IL-3 shape check for `-lang`.
+ * Accepts BCP 47, POSIX underscores, and hyphenless codes.
+ * A `.codeset` or `@modifier` is rejected (`problem` is `"codeset"`).
+ * Any other malformed token sets `problem` to `"shape"`.
+ * Registered-subtag checks are not done here: prohelp does not ship the
+ * IANA registry. A well-formed code the document lacks falls back (CH-29).
+ */
+bool acceptOutputLangCode(string raw, out string problem) {
+    problem = "";
+    auto s = raw.strip();
+    if (!s.length) {
+        problem = "shape";
+        return false;
+    }
+    if (s.canFind('.') || s.canFind('@')) {
+        problem = "codeset";
+        return false;
+    }
+    foreach (char c; s) {
+        bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        bool digit = c >= '0' && c <= '9';
+        if (!alpha && !digit && c != '-' && c != '_') {
+            problem = "shape";
+            return false;
+        }
+    }
+    if (s.canFind('-') || s.canFind('_')) {
+        auto parts = s.replace("_", "-").split("-");
+        if (parts.length < 2 || parts.length > 3) {
+            problem = "shape";
+            return false;
+        }
+        if (!isAlphaLen(parts[0], 2, 3)) {
+            problem = "shape";
+            return false;
+        }
+        if (parts.length == 2) {
+            if (!(isAlphaLen(parts[1], 4, 4) || isRegionPart(parts[1]))) {
+                problem = "shape";
+                return false;
+            }
+            return true;
+        }
+        if (!isAlphaLen(parts[1], 4, 4) || !isRegionPart(parts[2])) {
+            problem = "shape";
+            return false;
+        }
+        return true;
+    }
+    string alpha = s;
+    if (s.length >= 3 && isDigits(s[$ - 3 .. $]))
+        alpha = s[0 .. $ - 3];
+    if (!alpha.length || !isAlphaLen(alpha, 2, 9)) {
+        problem = "shape";
+        return false;
+    }
+    switch (alpha.length) {
+        case 2: .. case 9:
+            return true;
+        default:
+            problem = "shape";
+            return false;
+    }
+}
+
+private bool isAlphaLen(string s, size_t lo, size_t hi) {
+    return s.length >= lo && s.length <= hi && allAlpha(s);
+}
+
+private bool isRegionPart(string s) {
+    if (s.length == 2 && allAlpha(s))
+        return true;
+    return s.length == 3 && isDigits(s);
+}
+
+private bool isDigits(string s) {
+    if (!s.length)
+        return false;
+    foreach (char c; s) {
+        if (c < '0' || c > '9')
+            return false;
+    }
+    return true;
+}
+
 private bool allAlphaNum(string s) {
     if (!s.length)
         return false;
@@ -160,4 +246,17 @@ unittest {
     assert(resolveHelpLocale("fr", ["de"], true, warn) == "en" && warn);
     warn = true;
     assert(resolveHelpLocale("fr", ["de"], false, warn) == "en" && !warn);
+
+    string problem;
+    assert(acceptOutputLangCode("de", problem));
+    assert(acceptOutputLangCode("en-US", problem));
+    assert(acceptOutputLangCode("en_us", problem));
+    assert(acceptOutputLangCode("enus", problem));
+    assert(acceptOutputLangCode("zh-Hant", problem));
+    assert(acceptOutputLangCode("es419", problem));
+    assert(acceptOutputLangCode("tlh", problem));
+    assert(!acceptOutputLangCode("en_US.UTF-8", problem) && problem == "codeset");
+    assert(!acceptOutputLangCode("de_DE@euro", problem) && problem == "codeset");
+    assert(!acceptOutputLangCode("xx!", problem) && problem == "shape");
+    assert(!acceptOutputLangCode("", problem));
 }

@@ -6,7 +6,9 @@ import std.conv;
 import std.array;
 import std.algorithm;
 import std.file;
+import std.path : baseName, stripExtension;
 import prohelp.config;
+import prohelp.jsonhelp;
 import prohelp.parser;
 import prohelp.renderer;
 import prohelp.locale;
@@ -32,6 +34,7 @@ struct HelpClassification {
     bool matched;
     string error;
     HelpMode mode;
+    string modeName;
     string lang;
     string deprecation;
     string[] path;
@@ -45,11 +48,38 @@ bool isHelpInvocation(string[] args) {
     return classifyHelpArgs(args).matched;
 }
 
-// Help triggers. `args[0]` is the program name.
-public bool intercept(string[] args, InterceptConfig config = InterceptConfig.init) {
+enum InterceptKind {
+    /// Not a help invocation. The caller keeps parsing.
+    pass,
+    /// Help was written to stdout. Exit 0.
+    shown,
+    /// Usage error was written to stderr. Exit 2 (CH-16, CH-18, CH-27).
+    usageError
+}
+
+struct InterceptResult {
+    InterceptKind kind;
+
+    bool consumed() const {
+        return kind != InterceptKind.pass;
+    }
+
+    int exitCode() const {
+        return kind == InterceptKind.usageError ? 2 : 0;
+    }
+}
+
+/**
+ * Render help, or report a usage error.
+ * `intercept` still returns whether the argv was consumed, including errors,
+ * so older `if (intercept(args)) return;` callers keep compiling.
+ * Those callers exit 0 on a usage error. Use this result when the process
+ * should exit 2.
+ */
+public InterceptResult interceptHelp(string[] args, InterceptConfig config = InterceptConfig.init) {
     auto cls = classifyHelpArgs(args);
     if (!cls.matched)
-        return false;
+        return InterceptResult(InterceptKind.pass);
 
     prepareConsoleOutput();
 
@@ -57,11 +87,7 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
         stderr.writeln(cls.deprecation);
     if (cls.error.length) {
         stderr.writeln(cls.error);
-        return true;
-    }
-    if (cls.mode == HelpMode.json) {
-        stderr.writeln("prohelp: JSON help is not available yet.");
-        return true;
+        return InterceptResult(InterceptKind.usageError);
     }
 
     Command cmd;
@@ -71,14 +97,15 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
         } else {
             string schemaPath = "help.sdl";
             if (!exists(schemaPath)) {
-                stderr.writeln("prohelp error: Mandatory schema file '" ~ schemaPath ~ "' was not found in the current directory.");
-                return true;
+                stderr.writeln("error: help document 'help.sdl' was not found");
+                stderr.writeln(seeLine(invocationName(args)));
+                return InterceptResult(InterceptKind.usageError);
             }
             cmd = parseHelpSDL(schemaPath);
         }
     } catch (Exception e) {
         stderr.writeln(e.msg);
-        return true;
+        return InterceptResult(InterceptKind.usageError);
     }
 
     fillEmbeddedShellHelp(cmd);
@@ -94,7 +121,7 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
         writeln("  - en (Default English)");
         foreach (lang; cmd.locales.keys)
             writeln("  - " ~ lang);
-        return true;
+        return InterceptResult(InterceptKind.shown);
     }
 
     string[] localeKeys;
@@ -103,8 +130,13 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
     bool warnFallback;
     string requested = cls.lang.length ? cls.lang : getSystemLocale();
     string localeCode = resolveHelpLocale(requested, localeKeys, cls.lang.length > 0, warnFallback);
-    if (warnFallback)
-        stderr.writeln("prohelp: language '" ~ cls.lang ~ "' is not in this help; using en.");
+    if (cls.lang.length && warnFallback)
+        stderr.writeln("notice: no '" ~ cls.lang ~ "' help; showing English");
+    else if (cls.lang.length) {
+        auto norm = normalizeLocaleCode(cls.lang);
+        if (norm != localeCode && localeCode != "en")
+            stderr.writeln("notice: no '" ~ cls.lang ~ "' help; showing " ~ localeCode);
+    }
 
     string[] path = normalizeTopicArgs(cls.path);
 
@@ -113,7 +145,7 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
         writeln("  - en (English / Fallback)");
         foreach (lang; cmd.locales.keys)
             writeln("  - " ~ lang);
-        return true;
+        return InterceptResult(InterceptKind.shown);
     }
 
     TopicPath directCross;
@@ -137,8 +169,8 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
     } else if (!crossInitial) {
         targetSection = cmd.findSection(path);
         if (targetSection is null) {
-            writefln("prohelp error: Category path '%s' not found.", path.join(" > "));
-            return true;
+            writeUnknownPath(cmd, args, path);
+            return InterceptResult(InterceptKind.usageError);
         }
     }
 
@@ -146,8 +178,14 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
     bool forceSinglePane = cls.mode == HelpMode.pane;
     bool windowMode = useTUI && isStdoutTTY() && !forceSinglePane;
     if (crossInitial && !windowMode) {
-        writefln("prohelp error: Category path '%s' not found.", directCross.display());
-        return true;
+        writeUnknownPath(cmd, args, [directCross.display()]);
+        return InterceptResult(InterceptKind.usageError);
+    }
+
+    if (cls.mode == HelpMode.json) {
+        writeln(renderHelpJson(cmd, path, localeCode));
+        stdout.flush();
+        return InterceptResult(InterceptKind.shown);
     }
 
     if (useTUI && isStdoutTTY()) {
@@ -166,7 +204,12 @@ public bool intercept(string[] args, InterceptConfig config = InterceptConfig.in
         }
     }
 
-    return true;
+    return InterceptResult(InterceptKind.shown);
+}
+
+/// Consumed help, including usage errors. Prefer `interceptHelp` for the exit code.
+public bool intercept(string[] args, InterceptConfig config = InterceptConfig.init) {
+    return interceptHelp(args, config).consumed;
 }
 
 HelpClassification classifyHelpArgs(string[] args) {
@@ -181,6 +224,7 @@ HelpClassification classifyHelpArgs(string[] args) {
     string[] pending;
     string[] unknownSwitches;
     bool pendingDump;
+    string tool = invocationName(args);
 
     size_t i = 1;
     while (i < args.length) {
@@ -189,6 +233,12 @@ HelpClassification classifyHelpArgs(string[] args) {
         if (!tok.length)
             continue;
         auto low = tok.toLower();
+
+        if (isEmptyModeToken(low)) {
+            r.matched = true;
+            r.error = "error: empty help mode after '/'\n" ~ modesLine();
+            return r;
+        }
 
         if (low == ":" || low == "::") {
             if (low == "::") {
@@ -205,20 +255,42 @@ HelpClassification classifyHelpArgs(string[] args) {
         }
 
         if (isGluedHelpKey(tok)) {
-            r.matched = true;
-            r.error = "prohelp: '" ~ tok ~ "' is not a help trigger. Use " ~ gluedReplacement(tok) ~ ".";
-            return r;
+            // Provisional (CH-27): glued `?i` warns and still opens help for this release.
+            if (sawTrigger) {
+                r.matched = true;
+                r.error = twoTriggers(tool);
+                return r;
+            }
+            sawTrigger = true;
+            r.deprecation = deprecationLine(tok, gluedReplacement(tok));
+            auto key = tok[1 .. $].toLower();
+            HelpMode gluedMode;
+            if (lookupMode(key, gluedMode)) {
+                sawMode = true;
+                r.mode = gluedMode;
+                r.modeName = key;
+            } else if (modeKeyLooksLikeLanguage(key)) {
+                if (!sawLang) {
+                    sawLang = true;
+                    r.lang = key;
+                }
+            } else {
+                r.matched = true;
+                r.error = unknownModeMessage(tool, key);
+                return r;
+            }
+            continue;
         }
 
         string suffix;
         if (splitColonTrigger(tok, suffix)) {
             if (sawTrigger) {
                 r.matched = true;
-                r.error = "prohelp: only one help trigger is allowed.";
+                r.error = twoTriggers(tool);
                 return r;
             }
             sawTrigger = true;
-            if (!applyDeprecatedSuffix(tok, suffix, sawMode, sawLang, r))
+            if (!applyDeprecatedSuffix(tool, tok, suffix, sawMode, sawLang, r))
                 return r;
             continue;
         }
@@ -226,7 +298,7 @@ HelpClassification classifyHelpArgs(string[] args) {
         if (low == "?" || low == "help" || low == "--?" || low == "-h" || low == "--help") {
             if (sawTrigger) {
                 r.matched = true;
-                r.error = "prohelp: only one help trigger is allowed.";
+                r.error = twoTriggers(tool);
                 return r;
             }
             sawTrigger = true;
@@ -259,7 +331,7 @@ HelpClassification classifyHelpArgs(string[] args) {
             if (sp.segments.length == 1 && sp.segments[0].toLower() == "help" && !sp.hasEquals) {
                 if (sawTrigger) {
                     r.matched = true;
-                    r.error = "prohelp: only one help trigger is allowed.";
+                    r.error = twoTriggers(tool);
                     return r;
                 }
                 sawTrigger = true;
@@ -267,13 +339,14 @@ HelpClassification classifyHelpArgs(string[] args) {
             }
             if (sp.segments.length && sp.segments[0].toLower() == "help") {
                 r.matched = true;
-                r.error = "prohelp: '" ~ tok ~ "' is not a help mode. Use -help"
-                    ~ (sp.segments.length > 1 ? "/" ~ sp.segments[1] : "") ~ ".";
+                r.error = "error: invalid option '" ~ tok ~ "'\n  use: -help"
+                    ~ (sp.segments.length > 1 ? "/" ~ sp.segments[1] : "")
+                    ~ "\n" ~ seeLine(tool);
                 return r;
             }
             if (sawTrigger) {
                 r.matched = true;
-                r.error = "prohelp: '" ~ tok ~ "' is not a help switch.";
+                r.error = "error: unknown option '" ~ tok ~ "'\n" ~ seeLine(tool);
                 return r;
             }
             unknownSwitches ~= tok;
@@ -284,26 +357,28 @@ HelpClassification classifyHelpArgs(string[] args) {
             auto head = sp.segments[0].toLower();
             if (head == "lang") {
                 if (sp.hasEquals) {
-                    langError = "prohelp: '-lang' does not take '='. Use -lang " ~ sp.equalsValue ~ ".";
+                    setLang(langError, "error: invalid option '-lang=" ~ sp.equalsValue
+                        ~ "': hyphen switches take a space-separated value\n  write: -lang " ~ sp.equalsValue);
                     continue;
                 }
                 if (sp.segments.length != 1) {
-                    langError = "prohelp: '-lang' does not take a slash. Use -lang de.";
+                    setLang(langError, "error: invalid option '" ~ tok
+                        ~ "': hyphen switches take a space-separated value\n  write: -lang de");
                     continue;
                 }
                 if (sawLang) {
-                    langError = "prohelp: -lang was given more than once.";
+                    setLang(langError, "error: option '-lang' given twice");
                     continue;
                 }
                 if (i >= args.length || looksLikeBareSwitch(args[i])) {
-                    langError = "prohelp: -lang needs a language code. Example: -lang de.";
+                    setLang(langError, "error: option '-lang' needs a language code\n" ~ seeLine(tool));
                     continue;
                 }
                 auto nxt = args[i];
                 i++;
                 if (nxt == ":") {
                     if (i >= args.length || looksLikeBareSwitch(args[i])) {
-                        langError = "prohelp: -lang needs a language code. Example: -lang de.";
+                        setLang(langError, "error: option '-lang' needs a language code\n" ~ seeLine(tool));
                         continue;
                     }
                     nxt = args[i];
@@ -315,6 +390,16 @@ HelpClassification classifyHelpArgs(string[] args) {
                     nxt = nxt[2 .. $];
                 if (nxt.length >= 2 && nxt[0] == '"' && nxt[$ - 1] == '"')
                     nxt = nxt[1 .. $ - 1];
+                string why;
+                if (!acceptOutputLangCode(nxt, why)) {
+                    if (why == "codeset")
+                        setLang(langError, "error: invalid language code '" ~ nxt
+                            ~ "': no codeset or modifier\n  write: en_us, en-US or enus");
+                    else
+                        setLang(langError, "error: invalid language code '" ~ nxt
+                            ~ "'\n  write: en_us, en-US or enus");
+                    continue;
+                }
                 r.lang = nxt;
                 sawLang = true;
                 continue;
@@ -323,25 +408,30 @@ HelpClassification classifyHelpArgs(string[] args) {
                 if (sp.segments.length == 1 && !sp.hasEquals) {
                     if (sawTrigger) {
                         r.matched = true;
-                        r.error = "prohelp: only one help trigger is allowed.";
+                        r.error = twoTriggers(tool);
                         return r;
                     }
                     sawTrigger = true;
                     continue;
                 }
                 r.matched = true;
-                r.error = "prohelp: '-h' does not take a mode. Use " ~ hModeHint(sp) ~ ".";
+                r.error = "error: invalid option '" ~ tok ~ "': a one-letter option takes no '/key'\n  use: "
+                    ~ hModeHint(sp);
                 return r;
             }
             if (head == "help") {
                 if (sp.hasEquals) {
                     r.matched = true;
-                    r.error = "prohelp: '" ~ tok ~ "' is not valid. Hyphen switches do not use '='. Use -help/interact.";
+                    r.error = "error: invalid option '" ~ tok
+                        ~ "': hyphen switches take a space-separated value\n  write: -help/interact";
                     return r;
                 }
                 if (sawTrigger) {
                     r.matched = true;
-                    r.error = "prohelp: only one help trigger is allowed.";
+                    if (sawMode && sp.segments.length == 2)
+                        applyModeKey(tool, tok, sp.segments[1], sawMode, r);
+                    else
+                        r.error = twoTriggers(tool);
                     return r;
                 }
                 sawTrigger = true;
@@ -349,16 +439,16 @@ HelpClassification classifyHelpArgs(string[] args) {
                     continue;
                 if (sp.segments.length != 2) {
                     r.matched = true;
-                    r.error = "prohelp: '" ~ tok ~ "' has more than one key. Use one mode, for example -help/interact.";
+                    r.error = "error: unknown help mode in '" ~ tok ~ "'\n" ~ seeLine(tool);
                     return r;
                 }
-                if (!applyModeKey(tok, sp.segments[1], sawMode, r))
+                if (!applyModeKey(tool, tok, sp.segments[1], sawMode, r))
                     return r;
                 continue;
             }
             if (sawTrigger) {
                 r.matched = true;
-                r.error = "prohelp: '" ~ tok ~ "' is not a help switch.";
+                r.error = "error: unknown option '" ~ tok ~ "'\n" ~ seeLine(tool);
                 return r;
             }
             unknownSwitches ~= tok;
@@ -368,16 +458,19 @@ HelpClassification classifyHelpArgs(string[] args) {
         if (sp.kind == SlashKind.topic && sp.segments.length && sp.segments[0].toLower() == "help") {
             if (sawTrigger) {
                 r.matched = true;
-                r.error = "prohelp: only one help trigger is allowed.";
+                if (sawMode && sp.segments.length == 2)
+                    applyModeKey(tool, tok, sp.segments[1], sawMode, r);
+                else
+                    r.error = twoTriggers(tool);
                 return r;
             }
             sawTrigger = true;
             if (sp.segments.length != 2) {
                 r.matched = true;
-                r.error = "prohelp: '" ~ tok ~ "' has more than one key. Use one mode, for example help/interact.";
+                r.error = "error: unknown help mode in '" ~ tok ~ "'\n" ~ seeLine(tool);
                 return r;
             }
-            if (!applyModeKey(tok, sp.segments[1], sawMode, r))
+            if (!applyModeKey(tool, tok, sp.segments[1], sawMode, r))
                 return r;
             continue;
         }
@@ -405,7 +498,7 @@ HelpClassification classifyHelpArgs(string[] args) {
     }
     if (unknownSwitches.length) {
         r.matched = true;
-        r.error = "prohelp: '" ~ unknownSwitches[0] ~ "' is not a help switch.";
+        r.error = "error: unknown option '" ~ unknownSwitches[0] ~ "'\n" ~ seeLine(tool);
         return r;
     }
     r.matched = true;
@@ -416,6 +509,38 @@ HelpClassification classifyHelpArgs(string[] args) {
     if (r.path.length == 1 && r.path[0] == "?")
         r.listLanguages = true;
     return r;
+}
+
+private void setLang(ref string langError, string msg) {
+    if (!langError.length)
+        langError = msg;
+}
+
+private string invocationName(string[] args) {
+    if (!args.length || !args[0].length)
+        return "tool";
+    auto name = baseName(stripExtension(args[0]));
+    return name.length ? name : "tool";
+}
+
+private string seeLine(string tool) {
+    return "  see: " ~ tool ~ " help";
+}
+
+private string modesLine() {
+    return "  modes: i, interact, text, json";
+}
+
+private string twoTriggers(string tool) {
+    return "error: more than one help trigger\n" ~ seeLine(tool);
+}
+
+private string deprecationLine(string tok, string replacement) {
+    return "warning: '" ~ tok ~ "' is deprecated and will be removed in the next release\nuse: " ~ replacement;
+}
+
+private bool isEmptyModeToken(string low) {
+    return low == "help/" || low == "-help/" || low == "--help/";
 }
 
 private bool looksLikeBareSwitch(string tok) {
@@ -459,7 +584,7 @@ private bool splitColonTrigger(string tok, out string suffix) {
     return true;
 }
 
-private bool applyDeprecatedSuffix(string tok, string suffix, ref bool sawMode, ref bool sawLang, ref HelpClassification r) {
+private bool applyDeprecatedSuffix(string tool, string tok, string suffix, ref bool sawMode, ref bool sawLang, ref HelpClassification r) {
     bool wantInteract;
     bool wantPane;
     bool wantText;
@@ -494,20 +619,20 @@ private bool applyDeprecatedSuffix(string tok, string suffix, ref bool sawMode, 
         }
         if (opt == "viewport" || opt == "tui" || opt == "txt" || opt == "static") {
             r.matched = true;
-            r.error = droppedAliasMessage(tok, opt);
+            r.error = unknownModeMessage(tool, opt);
             return false;
         }
         if (modeKeyLooksLikeLanguage(opt)) {
             if (lang.length) {
                 r.matched = true;
-                r.error = "prohelp: '" ~ tok ~ "' has more than one language. Use one -lang.";
+                r.error = "error: option '-lang' given twice\n" ~ seeLine(tool);
                 return false;
             }
             lang = opt;
             continue;
         }
         r.matched = true;
-        r.error = unknownModeMessage(tok, opt);
+        r.error = unknownModeMessage(tool, opt);
         return false;
     }
 
@@ -523,12 +648,12 @@ private bool applyDeprecatedSuffix(string tok, string suffix, ref bool sawMode, 
     }
     if (listLoc && (modes > 0 || lang.length)) {
         r.matched = true;
-        r.error = "prohelp: '" ~ tok ~ "' mixes a language list with another key. Use -help.";
+        r.error = "error: unknown help mode in '" ~ tok ~ "'\n" ~ seeLine(tool);
         return false;
     }
     if (modes > 1) {
         r.matched = true;
-        r.error = "prohelp: '" ~ tok ~ "' has more than one help mode. Use one mode, for example -help/interact.";
+        r.error = "error: more than one help mode\n  use one of: i, interact, text, json\n" ~ seeLine(tool);
         return false;
     }
     HelpMode mode = HelpMode.none;
@@ -544,16 +669,31 @@ private bool applyDeprecatedSuffix(string tok, string suffix, ref bool sawMode, 
     if (modes == 1) {
         if (sawMode) {
             r.matched = true;
-            r.error = "prohelp: only one help mode is allowed.";
+            r.error = "error: more than one help mode ('" ~ r.modeName ~ "' and 'more')\n"
+                ~ "  use one of: i, interact, text, json\n" ~ seeLine(tool);
             return false;
         }
         sawMode = true;
         r.mode = mode;
+        if (mode == HelpMode.pane)
+            r.modeName = "pane";
+        else if (mode == HelpMode.interact)
+            r.modeName = "i";
+        else if (mode == HelpMode.text)
+            r.modeName = "text";
+        else if (mode == HelpMode.json)
+            r.modeName = "json";
     }
     if (lang.length) {
+        string why;
+        if (!acceptOutputLangCode(lang, why)) {
+            r.matched = true;
+            r.error = "error: invalid language code '" ~ lang ~ "'\n  write: en_us, en-US or enus";
+            return false;
+        }
         if (sawLang) {
             r.matched = true;
-            r.error = "prohelp: -lang was given more than once.";
+            r.error = "error: option '-lang' given twice\n" ~ seeLine(tool);
             return false;
         }
         sawLang = true;
@@ -561,36 +701,42 @@ private bool applyDeprecatedSuffix(string tok, string suffix, ref bool sawMode, 
     }
     if (listLoc)
         r.listLocales = true;
-    auto repl = replacementFor(r.mode, r.lang.length ? normalizeLocaleCode(r.lang) : "");
-    r.deprecation = "prohelp: '" ~ tok ~ "' is deprecated; use " ~ repl;
+    auto repl = replacementFor(r.mode, r.lang);
+    r.deprecation = deprecationLine(tok, repl);
     return true;
 }
 
-private bool applyModeKey(string tok, string key, ref bool sawMode, ref HelpClassification r) {
-    if (key.canFind(',') || key.canFind('=')) {
+private bool applyModeKey(string tool, string tok, string key, ref bool sawMode, ref HelpClassification r) {
+    if (key.canFind(',')) {
         r.matched = true;
-        r.error = "prohelp: '" ~ tok ~ "' has more than one key. Use one mode, for example -help/interact.";
+        r.error = "error: unknown help mode '" ~ key ~ "': a mode key has no commas\n" ~ seeLine(tool);
+        return false;
+    }
+    if (key.canFind('=')) {
+        r.matched = true;
+        r.error = "error: invalid option '" ~ tok ~ "': hyphen switches take a space-separated value\n  write: -help/interact";
         return false;
     }
     auto low = key.toLower();
-    if (low == "viewport" || low == "tui" || low == "txt" || low == "static") {
-        r.matched = true;
-        r.error = droppedAliasMessage(tok, low);
-        return false;
-    }
     HelpMode mode;
     if (!lookupMode(low, mode)) {
         r.matched = true;
-        r.error = unknownModeMessage(tok, key);
+        r.error = unknownModeMessage(tool, key);
         return false;
     }
     if (sawMode) {
         r.matched = true;
-        r.error = "prohelp: only one help mode is allowed.";
+        auto a = r.modeName.length ? r.modeName : "help";
+        if (a == "pane" || low == "pane")
+            r.error = "error: only one help mode is allowed (got '" ~ a ~ "' and '" ~ low ~ "')\n" ~ seeLine(tool);
+        else
+            r.error = "error: more than one help mode ('" ~ a ~ "' and '" ~ low ~ "')\n"
+                ~ "  use one of: i, interact, text, json\n" ~ seeLine(tool);
         return false;
     }
     sawMode = true;
     r.mode = mode;
+    r.modeName = low;
     return true;
 }
 
@@ -644,19 +790,17 @@ private string suggestMode(string key) {
     return "";
 }
 
-private string unknownModeMessage(string tok, string key) {
+private string unknownModeMessage(string tool, string key) {
+    if (key.canFind(','))
+        return "error: unknown help mode '" ~ key ~ "': a mode key has no commas\n" ~ seeLine(tool);
     if (modeKeyLooksLikeLanguage(key))
-        return "prohelp: unknown help mode '" ~ key ~ "' in '" ~ tok ~ "'. Use -lang " ~ key ~ ".";
+        return "error: unknown help mode '" ~ key ~ "'\n  use: -help -lang " ~ key ~ "\n"
+            ~ modesLine() ~ "\n" ~ seeLine(tool);
     auto sug = suggestMode(key);
-    auto msg = "prohelp: unknown help mode '" ~ key ~ "' in '" ~ tok ~ "'.";
+    auto msg = "error: unknown help mode '" ~ key ~ "'";
     if (sug.length)
-        msg ~= " Did you mean '" ~ sug ~ "'?";
-    return msg;
-}
-
-private string droppedAliasMessage(string tok, string key) {
-    auto sug = suggestMode(key);
-    return "prohelp: '" ~ key ~ "' in '" ~ tok ~ "' is not a help mode. Did you mean '" ~ sug ~ "'? Use -help/" ~ sug ~ ".";
+        msg ~= "\n  did you mean: " ~ sug;
+    return msg ~ "\n" ~ seeLine(tool);
 }
 
 private string replacementFor(HelpMode mode, string lang) {
@@ -669,7 +813,7 @@ private string replacementFor(HelpMode mode, string lang) {
             s = "-help/text";
             break;
         case HelpMode.interact:
-            s = "-help/interact";
+            s = "-help/i";
             break;
         case HelpMode.pane:
             s = "-help/pane";
@@ -712,6 +856,45 @@ private int editDistance(string a, string b) {
         prev[] = curr[];
     }
     return prev[b.length];
+}
+
+private void writeUnknownPath(Command cmd, string[] args, string[] path) {
+    auto tool = invocationName(args);
+    string[] names;
+    if (path.length <= 1) {
+        foreach (s; cmd.sections)
+            names ~= s.name;
+    } else {
+        auto parent = cmd.findSection(path[0 .. $ - 1]);
+        if (parent !is null) {
+            foreach (s; parent.subsections)
+                names ~= s.name;
+        }
+    }
+    auto leaf = path.length ? path[$ - 1] : "";
+    auto sug = suggestFrom(leaf, names);
+    stderr.writeln("error: unknown help path '" ~ path.join("/") ~ "'");
+    if (sug.length)
+        stderr.writeln("  did you mean: " ~ sug);
+    stderr.writeln(seeLine(tool));
+}
+
+private string suggestFrom(string want, string[] names) {
+    if (!want.length || !names.length)
+        return "";
+    auto low = want.toLower();
+    string best;
+    int bestD = int.max;
+    foreach (n; names) {
+        auto d = editDistance(low, n.toLower());
+        if (d < bestD) {
+            bestD = d;
+            best = n;
+        }
+    }
+    if (best.length && bestD <= 3)
+        return best;
+    return "";
 }
 
 private void printSubtreeRecursive(Command cmd, Section sec, string[] path, string localeCode, bool enableColor) {
@@ -777,7 +960,8 @@ unittest {
     auto old = classifyHelpArgs(["tool", "?:i"]);
     assert(old.matched && old.mode == HelpMode.interact);
     assert(old.deprecation.canFind("?:i"));
-    assert(old.deprecation.canFind("-help/interact"));
+    assert(old.deprecation.canFind("deprecated"));
+    assert(old.deprecation.canFind("-help/i"));
 
     auto oldPane = classifyHelpArgs(["tool", "?:i,pane"]);
     assert(oldPane.matched && oldPane.mode == HelpMode.pane);
@@ -789,17 +973,19 @@ unittest {
 
     auto oldBoth = classifyHelpArgs(["tool", "?:de,i"]);
     assert(oldBoth.mode == HelpMode.interact && oldBoth.lang == "de");
-    assert(oldBoth.deprecation.canFind("-help/interact -lang de"));
+    assert(oldBoth.deprecation.canFind("-help/i -lang de"));
 
     auto glued = classifyHelpArgs(["tool", "?i"]);
-    assert(glued.matched && glued.error.canFind("not a help trigger"));
-    assert(glued.error.canFind("-help/interact"));
+    assert(glued.matched && !glued.error.length && glued.mode == HelpMode.interact);
+    assert(glued.deprecation.canFind("deprecated"));
+    assert(glued.deprecation.canFind("-help/i"));
 
     auto prefix = classifyHelpArgs(["tool", "-help/inter"]);
-    assert(prefix.matched && prefix.error.canFind("Did you mean 'interact'"));
+    assert(prefix.matched && prefix.error.canFind("did you mean: interact"));
 
     auto locKey = classifyHelpArgs(["tool", "-help/de"]);
-    assert(locKey.error.canFind("-lang de"));
+    assert(locKey.error.canFind("use: -help -lang de"));
+    assert(locKey.error.canFind("unknown help mode 'de'"));
 
     auto dropped = classifyHelpArgs(["tool", "-help/viewport"]);
     assert(dropped.error.canFind("interact"));
@@ -808,18 +994,58 @@ unittest {
     assert(longAlias.matched && longAlias.mode == HelpMode.interact && !longAlias.error.length && !longAlias.deprecation.length);
 
     auto two = classifyHelpArgs(["tool", "-help/interact", "-help/json"]);
-    assert(two.error.canFind("only one help"));
+    assert(two.error.canFind("more than one help mode"));
+    assert(two.error.canFind("'interact' and 'json'"));
+
+    auto panePair = classifyHelpArgs(["tool", "-help/i", "-help/pane"]);
+    assert(panePair.error.canFind("only one help mode is allowed"));
+    assert(panePair.error.canFind("'i' and 'pane'"));
 
     auto hslash = classifyHelpArgs(["tool", "-h/i"]);
-    assert(hslash.error.canFind("does not take a mode"));
-    assert(hslash.error.canFind("-help/interact"));
+    assert(hslash.error.canFind("takes no '/key'"));
+    assert(hslash.error.canFind("-help/i"));
 
     auto eq = classifyHelpArgs(["tool", "-lang=de", "-help"]);
-    assert(eq.error.canFind("does not take '='"));
+    assert(eq.error.canFind("space-separated"));
+    assert(eq.error.canFind("-lang de"));
 
     auto missing = classifyHelpArgs(["tool", "-help", "-lang"]);
     assert(missing.error.canFind("needs a language code"));
 
+    auto codeset = classifyHelpArgs(["tool", "-help", "-lang", "en_US.UTF-8"]);
+    assert(codeset.error.canFind("no codeset or modifier"));
+
+    auto bang = classifyHelpArgs(["tool", "-lang", "xx!", "-help"]);
+    assert(bang.error.canFind("invalid language code 'xx!'"));
+
+    auto twice = classifyHelpArgs(["tool", "-help", "-lang", "de", "-lang", "fr"]);
+    assert(twice.error.canFind("given twice"));
+
+    auto emptyMode = classifyHelpArgs(["tool", "-help/"]);
+    assert(emptyMode.error.canFind("empty help mode"));
+
+    auto comma = classifyHelpArgs(["tool", "-help/i,json"]);
+    assert(comma.error.canFind("no commas"));
+
     auto star = classifyHelpArgs(["tool", "help", "operations", "*"]);
     assert(star.dumpSubtree && star.path == ["operations"]);
+
+    auto passed = interceptHelp(["tool", "commit"]);
+    assert(passed.kind == InterceptKind.pass && passed.exitCode == 0);
+    assert(!intercept(["tool", "commit"]));
+
+    auto badMode = interceptHelp(["tool", "-help/inter"]);
+    assert(badMode.kind == InterceptKind.usageError && badMode.exitCode == 2);
+    assert(intercept(["tool", "-help/inter"]));
+
+    auto cfg = InterceptConfig.fromContent(
+        "command \"t\" {\n  summary \"s\"\n  description \"d\"\n"
+        ~ "  section \"usage\" {\n    summary \"u\"\n    content \"body\"\n  }\n}\n",
+        "embedded-unit");
+    auto shown = interceptHelp(["t", "-help/text"], cfg);
+    assert(shown.kind == InterceptKind.shown && shown.exitCode == 0);
+    auto nosuch = interceptHelp(["t", "-help", "nosuch"], cfg);
+    assert(nosuch.kind == InterceptKind.usageError && nosuch.exitCode == 2);
+    auto js = interceptHelp(["t", "-help/json"], cfg);
+    assert(js.kind == InterceptKind.shown && js.exitCode == 0);
 }

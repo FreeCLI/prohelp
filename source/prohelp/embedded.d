@@ -5,6 +5,19 @@ import std.string;
 import prohelp.content;
 import prohelp.parser;
 
+shared static this() {
+    embeddedContentProvider = &provideEmbeddedContent;
+}
+
+string provideEmbeddedContent(string refPath) {
+    version (ProhelpExecutable) {
+        auto n = refPath.replace("\\", "/");
+        if (n == "docs/shell-help.adoc" || n.endsWith("/docs/shell-help.adoc"))
+            return embeddedShellHelpAdoc;
+    }
+    return "";
+}
+
 version (ProhelpExecutable) {
     private enum embeddedShellHelpAdoc = import("shell-help.adoc");
 }

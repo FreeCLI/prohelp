@@ -36,14 +36,13 @@ Command parseHelpDocumentContent(string content, string sourceLabel) {
     }
     if (!cmd.title.length) cmd.title = cmd.name;
 
-    if (sourceLabel.length && !sourceLabel.startsWith("embedded")) {
-        try {
+    try {
+        if (sourceLabel.length && exists(sourceLabel) && isFile(sourceLabel))
             cmd.schemaDir = dirName(absolutePath(sourceLabel));
-        } catch (Exception) {
-            cmd.schemaDir = getcwd();
-        }
-    } else {
-        cmd.schemaDir = getcwd();
+        else
+            cmd.schemaDir = dirName(thisExePath());
+    } catch (Exception) {
+        cmd.schemaDir = "";
     }
 
     return cmd;

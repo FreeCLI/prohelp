@@ -9,7 +9,7 @@ import std.process;
 import std.stdio;
 import std.string;
 import prohelp.config;
-import prohelp.intercept;
+import prohelp.intercept : interceptHelp;
 import prohelp.nudge;
 import prohelp.orientation;
 import prohelp.parser;
@@ -151,7 +151,9 @@ public int runAsHelp(string[] topics) {
             if (orient !is null) write(renderOrientationCard(orient, false));
             string[] helpArgs = [command, "-help"];
             if (nav.length) helpArgs ~= nav;
-            intercept(helpArgs, InterceptConfig.fromFile(schema));
+            auto helpResult = interceptHelp(helpArgs, InterceptConfig.fromFile(schema));
+            if (helpResult.exitCode != 0)
+                return helpResult.exitCode;
             printCrosslinks(command);
             return 0;
         }

@@ -25,7 +25,7 @@ command "prohelp" {
 
     section "usage" {
         summary "Integration syntax and execution patterns"
-        content "prohelp [schema.sdl] [-help | -help/interact | -help/text | -help/pane] [-lang CODE] [path...] [*]\nprohelp init [path] [--name NAME] [--force] [--fill]\nprohelp fill [path] [--set field=value]\nprohelp check [path] [--strict]\nprohelp wrapper status|install|uninstall [--shell=...]\nprohelp --as-help [command]"
+        content "prohelp [schema.sdl] [-help | -help/interact | -help/text | -help/pane | -help/json] [-lang CODE] [path...] [*]\nprohelp init [path] [--name NAME] [--force] [--fill]\nprohelp fill [path] [--set field=value]\nprohelp check [path] [--strict]\nprohelp wrapper status|install|uninstall [--shell=...]\nprohelp --as-help [command]"
 
         example "Built-in progressive help" "prohelp -help"
         example "Write a starter schema" "prohelp init --name myapp"

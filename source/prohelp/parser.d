@@ -6,7 +6,6 @@ import std.conv : to;
 import std.array;
 import std.algorithm;
 import std.path;
-import std.file : getcwd;
 import sdlang;
 import prohelp.content;
 import prohelp.docmodel;
@@ -135,11 +134,19 @@ int sectionLineBudget(int displayLevel) {
 // Main parser function that reads help.sdl from disk.
 public Command parseHelpSDL(string filename, bool warnBudgets = true) {
     import std.file : readText;
-    return parseHelpSDLContent(readText(filename), filename, warnBudgets);
+    string base = "";
+    try {
+        base = dirName(absolutePath(filename));
+    } catch (Exception) {
+    }
+    return parseHelpSDLContent(readText(filename), filename, warnBudgets, base);
 }
 
 // Parse help.sdl content from memory (embedded or interpreter preview).
-public Command parseHelpSDLContent(string content, string sourceLabel, bool warnBudgets = true) {
+// `contentBase` is the directory content-ref paths are relative to.
+// Embedded content leaves it empty, which resolves beside the executable
+// and then any compiled-in body. It does not use the working directory.
+public Command parseHelpSDLContent(string content, string sourceLabel, bool warnBudgets = true, string contentBase = "") {
     Tag root;
     try {
         root = parseSource(content, sourceLabel);
@@ -148,31 +155,44 @@ public Command parseHelpSDLContent(string content, string sourceLabel, bool warn
     }
 
     auto cmd = parseHelpSDLRoot(root, sourceLabel, warnBudgets);
-    // Prefer directory of on-disk schemas; embedded labels fall back to cwd.
-    if (sourceLabel.length && sourceLabel != "help.sdl" && !sourceLabel.startsWith("embedded")) {
-        cmd.schemaDir = dirName(absolutePath(sourceLabel));
-    } else {
-        cmd.schemaDir = getcwd();
-    }
+    if (contentBase.length)
+        cmd.schemaDir = contentBase;
+    else
+        cmd.schemaDir = executableDirectory();
     resolveContentRefs(cmd);
     return cmd;
 }
 
 private void resolveContentRefs(Command cmd) {
-    import std.file : readText, exists, isFile;
+    import std.file : readText;
     import std.path : buildNormalizedPath;
 
     void walk(Section sec) {
         if (sec.contentRef.length && sec.content.length == 0) {
-            try {
-                auto fmt = inferContentFormat(sec.contentRef, sec.contentFormat);
-                sec.content = loadContentRef(cmd.schemaDir, sec.contentRef, fmt);
-                auto full = buildNormalizedPath(cmd.schemaDir, sec.contentRef);
-                if (exists(full) && isFile(full))
+            auto fmt = inferContentFormat(sec.contentRef, sec.contentFormat);
+            auto full = locateContentRef(cmd.schemaDir, sec.contentRef);
+            if (full.length) {
+                try {
+                    sec.content = readContentFile(full, fmt);
                     sec.bodyDoc = parseDocModel(readText(full), fmt);
-            } catch (Exception e) {
-                stderr.writeln("prohelp warning: ", e.msg);
-                sec.content = "(content-ref failed to load: " ~ sec.contentRef ~ ")";
+                } catch (Exception e) {
+                    stderr.writeln("prohelp warning: ", e.msg);
+                    sec.content = "(content-ref failed to load: " ~ sec.contentRef ~ ")";
+                }
+            } else {
+                string raw;
+                if (embeddedContentProvider !is null)
+                    raw = embeddedContentProvider(sec.contentRef);
+                if (raw.length) {
+                    sec.content = renderContentBody(raw, fmt);
+                    sec.bodyDoc = parseDocModel(raw, fmt);
+                } else {
+                    auto shown = cmd.schemaDir.length
+                        ? buildNormalizedPath(cmd.schemaDir, sec.contentRef)
+                        : sec.contentRef;
+                    stderr.writeln("prohelp warning: prohelp content-ref not found: " ~ shown);
+                    sec.content = "(content-ref failed to load: " ~ sec.contentRef ~ ")";
+                }
             }
         } else if (sec.content.length && sec.bodyDoc.blocks.length == 0) {
             auto fmt = sec.contentFormat.length
@@ -334,6 +354,45 @@ private Example parseExample(Tag exTag) {
             ex.command = exTag.values[0].get!string();
     }
     return ex;
+}
+
+unittest {
+    import std.file : chdir, getcwd, mkdirRecurse, rmdirRecurse, tempDir, write;
+    import std.datetime.systime : Clock;
+
+    auto root = buildPath(tempDir, "prohelp-cref-" ~ Clock.currTime.stdTime.to!string);
+    auto schemaDir = buildPath(root, "schema");
+    auto other = buildPath(root, "other");
+    mkdirRecurse(schemaDir);
+    mkdirRecurse(other);
+    void removeTree() {
+        try {
+            rmdirRecurse(root);
+        } catch (Exception) {
+        }
+    }
+    scope (exit) removeTree();
+    write(buildPath(schemaDir, "body.txt"), "from-schema");
+    write(buildPath(other, "body.txt"), "from-cwd");
+    write(buildPath(other, "only-in-cwd.txt"), "from-cwd");
+    write(buildPath(schemaDir, "help.sdl"),
+        "command \"t\" {\n  summary \"s\"\n  description \"d\"\n"
+        ~ "  section \"a\" {\n    summary \"s\"\n    content-ref \"body.txt\"\n  }\n}\n");
+
+    auto cwd = getcwd();
+    chdir(other);
+    scope (exit) chdir(cwd);
+
+    auto fromFile = parseHelpSDL(buildPath(schemaDir, "help.sdl"), false);
+    assert(fromFile.sections.length == 1);
+    assert(fromFile.sections[0].content == "from-schema");
+
+    auto embedded = parseHelpSDLContent(
+        "command \"t\" {\n  summary \"s\"\n  description \"d\"\n"
+        ~ "  section \"a\" {\n    summary \"s\"\n    content-ref \"only-in-cwd.txt\"\n  }\n}\n",
+        "help.sdl", false);
+    assert(!embedded.sections[0].content.canFind("from-cwd"));
+    assert(embedded.schemaDir != other);
 }
 
 private Option parseOption(Tag optTag, string dominance) {
