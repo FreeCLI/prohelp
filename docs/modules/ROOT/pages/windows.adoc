@@ -1,0 +1,76 @@
+= Topic windows
+:description: Nested help windows, the document model, and the single-pane fallback.
+
+Interactive help keeps your place. Opening a topic puts a window on top of the one you were reading. Closing it returns you to that window.
+
+== A window is one topic
+
+The first window is the command overview: the summary, the description, and the top-level topics. Choosing a topic or a link opens another window above it. The title bar shows the topic path, such as `git > commit > options`.
+
+When several windows fit, they cascade by one row and two columns so the title of the window underneath stays visible. When the terminal is too small for that, only the top window is drawn, with the path of the stack on the line above it.
+
+== Open interactive help
+
+`?:i` opens the stack on a terminal. `?:interactive`, `?:viewport`, and `?:tui` do the same. A locale still combines with the mode, as in `?:de,i`.
+
+A path opens that topic directly. Both of these select the same place:
+
+[source]
+----
+tool ? commit options
+tool ? commit/options
+----
+
+Text mode is unchanged. `?:text` and a pipe still print the static boxes.
+
+== Move inside a window
+
+Up and Down scroll the topic. Tab and Shift+Tab move among the links. Enter opens the focused link in a new window on top.
+
+A link to a tool that is not installed is shown as missing. Enter does not follow it.
+
+== Go back
+
+Esc or Backspace closes the top window. Closing the last window ends help and returns you to the prompt.
+
+`q` closes every window. Ctrl+Esc does that on Windows. Ctrl+C ends the window session on either platform. In the single-pane viewport, Ctrl+C still copies a selection on Windows.
+
+== Keep the single pane
+
+The single-pane viewport remains the fallback. `?:i,pane` forces it. `pane` is a provisional name for that switch.
+
+The pane still filters, copies, and steps back one topic on Esc. Use it when you want the previous full-screen list instead of a stack of windows.
+
+== What the window is drawn from
+
+Each topic body is a document model, parsed from the Markdown, AsciiDoc, or CentrMark that the plain-text view already reads. The plain-text converters are unchanged. Text mode still shows the flattened body.
+
+The model holds:
+
+* headings
+* paragraphs
+* lists, ordered and unordered
+* code blocks
+* inline spans: text, code, emphasis, and links
+
+A link target is a topic path. `git/commit/options` and `git commit options` name a topic in the current tool. `git:commit/options` names the `commit/options` topic in the `git` tool.
+
+Child topics are listed at the bottom of the window. Enter opens one the same way it opens a link in the body.
+
+An SDL `content` string is plain text unless `content-format` says otherwise. A `content-ref`, and a whole-document schema, keep their format, so links in that source become links in the window.
+
+== Another tool
+
+A cross-tool link is resolved by running that tool's help (`tool ?:text`) and reading the text. The lookup goes through a seam, so a test can supply a known command instead of starting a process.
+
+If the tool is not on `PATH`, the link is missing and cannot be opened. A name with a path separator is not treated as a tool.
+
+== Terminal input
+
+The window reader uses the same raw-mode keys as the single-pane viewer, including the Unicode-or-ASCII box rules (`PROHELP_ASCII` and `PROHELP_UNICODE`).
+
+arsd.terminal (arsd-official ~>12, BSL-1.0) is already used by prohelp-cli. It is not used here. Adopting it would add a second owner of raw mode, and it would not replace the Windows console setup this library already has. The hand-rolled reader stays.
+
+== Host windows
+
+This viewer draws the stack in the terminal. It does not speak a host window protocol. shell-framework owns that message schema. A shared client, when one is needed, belongs in a sibling folder named `prohelp-windows` and stays a thin stub over that schema. That folder is not part of this repository, and it is not created for the terminal viewer.

@@ -22,6 +22,8 @@ prohelp ?
 prohelp ?:i
 ----
 
+`?:i` opens a stack of topic windows. `?:i,pane` keeps the older single-pane viewport. The `pane` suffix is a provisional name. See xref:windows.adoc[Topic windows].
+
 == Preview mode (schema interpreter)
 
 [source,powershell]

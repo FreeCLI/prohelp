@@ -6,11 +6,17 @@ This project maintains a structured release history with links to detailed relea
 
 ---
 
+## 2026-12-05
+
+Interactive help (`?:i`) opens a stack of topic windows. The single-pane viewport remains available as `?:i,pane` (provisional).
+
 ## 2026-11-15
 
 The README contents list now sits under the header inside the expander.
 
 ## Release History
+
+* **2026-12-05** — [Nested topic windows](changelog-details/2026-12-05%20-%20nested-help-windows.md): `?:i` opens a document-model window stack with topic paths and cross-tool links. `?:i,pane` keeps the single-pane viewport. The name `pane` is provisional.
 
 * **2026-10-26** — 0.2.4: dub.json `license` now `LicenseRef-PCDL` (Prohelp Copyleft and Disclosure License, see LICENSE) instead of `Proprietary`.
 

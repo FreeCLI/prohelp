@@ -4,3 +4,4 @@
 * xref:intercept-api.adoc[Intercept API]
 * xref:global-help.adoc[Global help]
 * xref:features.adoc[Features]
+* xref:windows.adoc[Topic windows]
