@@ -18,4 +18,4 @@ The `prohelp` preview executable ships with built-in help and can interpret `hel
 
 Create a schema with `prohelp init`, fill fields with `prohelp fill`, and use `prohelp check --strict` (or the reusable GitHub workflow) as the ship gate so empty help cannot merge unnoticed.
 
-Moved from Dev-Centr into OpenShellOrg as the reusable progressive-help library and global `help` entry point.
+Moved from Dev-Centr into FreeCLI as the reusable progressive-help library and global `help` entry point.

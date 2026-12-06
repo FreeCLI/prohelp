@@ -4,7 +4,7 @@
 #
 #   jobs:
 #     prohelp:
-#       uses: openshellorg/prohelp/.github/workflows/check-schema.yml@main
+#       uses: FreeCLI/prohelp/.github/workflows/check-schema.yml@main
 #       with:
 #         schema-path: help.sdl
 #         strict: true
@@ -29,7 +29,7 @@ on:
       prohelp-repository:
         description: GitHub repo that provides the prohelp checker
         type: string
-        default: openshellorg/prohelp
+        default: FreeCLI/prohelp
       prohelp-ref:
         description: Git ref of prohelp to build (tag or branch)
         type: string
@@ -59,7 +59,7 @@ jobs:
       - name: Checkout prohelp
         uses: actions/checkout@v7
         with:
-          repository: ${{ inputs.prohelp-repository || 'openshellorg/prohelp' }}
+          repository: ${{ inputs.prohelp-repository || 'FreeCLI/prohelp' }}
           ref: ${{ inputs.prohelp-ref || 'main' }}
           path: .prohelp-tool
 

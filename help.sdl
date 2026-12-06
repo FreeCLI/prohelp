@@ -2,9 +2,9 @@ command "prohelp" {
     title "Prohelp Progressive CLI Help"
     summary "Progressive CLI help specification, library, and dispatcher"
     description "Schema-driven progressive help for CLI apps, plus a shell `help` wrapper that extends builtins to PATH commands (man/info/help.sdl)."
-    homepage "https://github.com/openshellorg/prohelp"
-    docs "https://openshellorg.github.io/prohelp/shell-help.html"
-    issues "https://github.com/openshellorg/prohelp/issues"
+    homepage "https://github.com/FreeCLI/prohelp"
+    docs "https://freecli.github.io/prohelp/shell-help.html"
+    issues "https://github.com/FreeCLI/prohelp/issues"
 
     locale "de" {
         summary "Progressives CLI-Hilfesystem"
@@ -40,7 +40,7 @@ command "prohelp" {
 
     section "wrapper" {
         summary "Shell function install for bash/zsh/fish/nu/pwsh (not cmd)"
-        content "Registers a `help` function that keeps builtin help for builtins and routes PATH topics through prohelp. See: prohelp help shell-help\nWeb: https://openshellorg.github.io/prohelp/shell-help.html"
+        content "Registers a `help` function that keeps builtin help for builtins and routes PATH topics through prohelp. See: prohelp help shell-help\nWeb: https://freecli.github.io/prohelp/shell-help.html"
     }
 
     section "authoring" {

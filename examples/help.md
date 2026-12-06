@@ -3,9 +3,9 @@ name: demo-md
 title: Markdown prohelp demo
 summary: Entire progressive-help schema authored as Markdown with YAML frontmatter
 description: Prefer this when your docs already live in Markdown. Headings become sections.
-homepage: https://github.com/openshellorg/prohelp
-docs: https://openshellorg.github.io/prohelp/shell-help.html
-issues: https://github.com/openshellorg/prohelp/issues
+homepage: https://github.com/FreeCLI/prohelp
+docs: https://freecli.github.io/prohelp/shell-help.html
+issues: https://github.com/FreeCLI/prohelp/issues
 ---
 
 # Markdown prohelp demo

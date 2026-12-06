@@ -18,7 +18,7 @@ import std.string;
  *
  * Values that start with a hyphen follow NS-15. This parser does not invent
  * a second rule: a token still wrapped in double quotes whose text starts
- * with `-` is a quoted value (open-shell), and a token that is `:` / `::`
+ * with `-` is a quoted value (`plush`), and a token that is `:` / `::`
  * or starts with `./` is a value escape (legacy shells). The caller decides
  * which following token is the value.
  */

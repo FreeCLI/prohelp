@@ -1,6 +1,6 @@
 catalog "file-ownership" version "1" {
-  owner "openshellorg/prohelp" {
-    repository "https://github.com/openshellorg/prohelp"
+  owner "FreeCLI/prohelp" {
+    repository "https://github.com/FreeCLI/prohelp"
     file "help.sdl" {
       scope sole
       role "Prohelp's own progressive-help schema for the prohelp command."

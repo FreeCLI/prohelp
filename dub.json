@@ -1,12 +1,12 @@
 {
     "name": "prohelp",
-    "description": "Progressive CLI help specification and reference library (OpenShellOrg)",
+    "description": "Progressive CLI help specification and reference library (FreeCLI)",
     "authors": [
-        "OpenShellOrg",
+        "FreeCLI",
         "dev-centr"
     ],
     "license": "LicenseRef-PCDL",
-    "homepage": "https://github.com/openshellorg/prohelp",
+    "homepage": "https://github.com/FreeCLI/prohelp",
     "targetType": "library",
     "dependencies": {
         "sdlang-d": "~>0.10.6"

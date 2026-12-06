@@ -2,9 +2,9 @@
 :name: demo-adoc
 :summary: Entire progressive-help schema authored as AsciiDoc
 :description: Prefer this when the same source feeds Antora or other AsciiDoc sites.
-:homepage: https://github.com/openshellorg/prohelp
-:docs: https://openshellorg.github.io/prohelp/shell-help.html
-:issues: https://github.com/openshellorg/prohelp/issues
+:homepage: https://github.com/FreeCLI/prohelp
+:docs: https://freecli.github.io/prohelp/shell-help.html
+:issues: https://github.com/FreeCLI/prohelp/issues
 
 == Usage
 

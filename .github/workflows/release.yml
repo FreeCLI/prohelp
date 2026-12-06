@@ -110,6 +110,6 @@ jobs:
             | Preview CLI | `prohelp-linux` | `prohelp-windows.exe` | `prohelp-macos` |
             | Global help | `help-linux` | `help-windows.exe` | `help-macos` |
 
-            See [CHANGELOG.md](https://github.com/openshellorg/prohelp/blob/main/CHANGELOG.md).
+            See [CHANGELOG.md](https://github.com/FreeCLI/prohelp/blob/main/CHANGELOG.md).
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

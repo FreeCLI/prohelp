@@ -11,7 +11,7 @@ plain-text subset: headings, lists, fenced code, `((` blockquotes), and
 
 ## Inline marks
 
-Status: @badge[color="success"](Stable). Contact @mention[openshellorg] for
+Status: @badge[color="success"](Stable). Contact @mention[FreeCLI] for
 upstream CentrMark tooling.
 
 ::: tip [title="Authoring"]
@@ -19,6 +19,6 @@ Keep one CentrMark source and reference it from `help.sdl` with
 `format "centrmark"` (or rely on the `.cmk` extension).
 :::
 
-- Prefer `.cmk` for OpenShell-authored help bodies
+- Prefer `.cmk` for FreeCLI-authored help bodies
 - Prefer Texinfo/man for GNU upstream docs
 - Prefer AsciiDoc when the same file feeds Antora

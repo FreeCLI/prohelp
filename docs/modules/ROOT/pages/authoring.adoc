@@ -119,7 +119,7 @@ name: Prohelp
 on: [push, pull_request]
 jobs:
   check:
-    uses: openshellorg/prohelp/.github/workflows/check-schema.yml@main
+    uses: FreeCLI/prohelp/.github/workflows/check-schema.yml@main
     with:
       schema-path: help.sdl
       strict: true

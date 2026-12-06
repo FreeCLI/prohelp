@@ -29,7 +29,7 @@ help tar
 help printf                      # builtin path
 ----
 
-Web copy of this page: https://openshellorg.github.io/prohelp/shell-help.html
+Web copy of this page: https://freecli.github.io/prohelp/shell-help.html
 
 == What packages must do
 
@@ -41,7 +41,7 @@ If you package Prohelp for a distro or installer:
 
 Users who find `prohelp` without a working `help` wrapper should report it to the **package maintainer**, and can open an upstream issue with the package name at:
 
-https://github.com/openshellorg/prohelp/issues
+https://github.com/FreeCLI/prohelp/issues
 
 == Escape hatches
 
