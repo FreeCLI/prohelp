@@ -8,6 +8,8 @@ This project maintains a structured release history with links to detailed relea
 
 ## 2026-12-05
 
+Renamed for FreeCLI: OpenShellOrg is now FreeCLI (freecli.org) and open-shell is now Plus Shell (`plush`); links point to github.com/FreeCLI and docs.freecli.org.
+
 0.3.1. A level value is only `0` through `9`, `low`, `med`, or `high`, and a tool can declare a narrower set. `medium` is an operand. Usage errors from help (unknown mode, two modes, a bad `-lang`, an unknown topic) are a result the process can exit 2 on. `-help/json` prints JSON. A content-ref is read beside the schema or the executable, not from the working directory. The compatibility topic names the shells that swallow a spelling.
 
 Help modes are `-help/interact` and `help/interact`. `-help/interactive` is the same view. `-lang de` sets the language. `-help/pane` opens the single-pane viewer. Colon forms such as `?:i` print one deprecation line and still work for this release.
@@ -17,6 +19,8 @@ Help modes are `-help/interact` and `help/interact`. `-help/interactive` is the 
 The README contents list now sits under the header inside the expander.
 
 ## Release History
+
+* **2026-12-05** — Renamed for FreeCLI: OpenShellOrg → FreeCLI (freecli.org); open-shell → Plus Shell (`plush`); GitHub and docs hub links updated to github.com/FreeCLI and docs.freecli.org.
 
 * **2026-12-05** — 0.3.1 — [Usage errors, level values, and content-ref](changelog-details/2026-12-05%20-%20spec-alignment-0.3.1.md): level values stay inside the declared set. `interceptHelp` reports exit code 2 for a usage error. `-help/json` prints JSON. Content refs resolve beside the schema or the executable.
 
