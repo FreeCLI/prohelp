@@ -9,12 +9,12 @@ import std.string;
 import prohelp.console;
 
 /// Canonical docs URL for shell `help` wrapper setup.
-enum shellHelpDocsUrl = "https://openshellorg.github.io/prohelp/shell-help.html";
+enum shellHelpDocsUrl = "https://freecli.github.io/prohelp/shell-help.html";
 
 /// GitHub issues for packaging / wrapper install failures.
-enum prohelpIssuesUrl = "https://github.com/openshellorg/prohelp/issues";
+enum prohelpIssuesUrl = "https://github.com/FreeCLI/prohelp/issues";
 
-enum prohelpHomepageUrl = "https://github.com/openshellorg/prohelp";
+enum prohelpHomepageUrl = "https://github.com/FreeCLI/prohelp";
 
 /**
  * True when the current process was entered through a shell `help` function

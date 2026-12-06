@@ -13,7 +13,7 @@ void main(string[] argv) {
     if (topics.length && (topics[0] == "-h" || topics[0] == "--help")) {
         writeln("help — prohelp PATH dispatcher (prefer: prohelp wrapper install)");
         writeln("Usage: help <command>");
-        writeln("Docs:  https://openshellorg.github.io/prohelp/shell-help.html");
+        writeln("Docs:  https://freecli.github.io/prohelp/shell-help.html");
         return;
     }
     import core.stdc.stdlib : exit;

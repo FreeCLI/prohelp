@@ -10,6 +10,8 @@ This project maintains a structured release history with links to detailed relea
 
 Renamed for FreeCLI: OpenShellOrg is now FreeCLI (freecli.org) and open-shell is now Plus Shell (`plush`); links point to github.com/FreeCLI and docs.freecli.org.
 
+The program text now matches: the shell-help docs link, the issues and homepage URLs, the authoring nudge, the generated CI example, the wrapper snippets and the orientation hint point at FreeCLI (`freecli.github.io/prohelp`, `github.com/FreeCLI/prohelp`), and the built-in compatibility topic names Plus Shell (`plush`) instead of open-shell. No behavior change; CentrMark `@mention[openshell]` test fixtures are unchanged on purpose.
+
 0.3.1. A level value is only `0` through `9`, `low`, `med`, or `high`, and a tool can declare a narrower set. `medium` is an operand. Usage errors from help (unknown mode, two modes, a bad `-lang`, an unknown topic) are a result the process can exit 2 on. `-help/json` prints JSON. A content-ref is read beside the schema or the executable, not from the working directory. The compatibility topic names the shells that swallow a spelling.
 
 Help modes are `-help/interact` and `help/interact`. `-help/interactive` is the same view. `-lang de` sets the language. `-help/pane` opens the single-pane viewer. Colon forms such as `?:i` print one deprecation line and still work for this release.

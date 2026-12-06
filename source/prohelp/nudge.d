@@ -86,6 +86,6 @@ void nudgeMissingProhelpDocs(string command, string binaryPath = "", bool enable
     stderr.writeln(dim, "  If you maintain or use this project, consider opening a feature request", reset);
     stderr.writeln(dim, "  asking them to add a prohelp schema (SDL or Markdown/AsciiDoc with frontmatter).", reset);
     stderr.writeln(dim, "  Search / start here: ", searchEngineUrl(featureRequestSearchQuery(searchSubject)), reset);
-    stderr.writeln(dim, "  Prohelp authoring: https://github.com/openshellorg/prohelp", reset);
+    stderr.writeln(dim, "  Prohelp authoring: https://github.com/FreeCLI/prohelp", reset);
     stderr.writeln();
 }

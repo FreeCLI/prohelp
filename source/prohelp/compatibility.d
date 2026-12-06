@@ -47,7 +47,7 @@ string compatibilityBody() {
         ~ "Verified on\n"
         ~ "  2026-12-05. Measured: bash 5.2.37, Windows PowerShell 5.1, PowerShell 7.7.0, "
         ~ "Git Bash (MSYS 3.6.10), cmd. From shell documentation, not re-run here: zsh "
-        ~ "(NOMATCH), fish, open-shell. Rows below say which.\n"
+        ~ "(NOMATCH), fish, Plus Shell (plush). Rows below say which.\n"
         ~ "\n"
         ~ "Unavailable spellings\n"
         ~ "  Unquoted ? and ?? are a glob in bash (measured: they expand to file names). "
