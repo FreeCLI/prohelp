@@ -135,7 +135,7 @@ public string renderOrientationCard(Orientation o, bool includeSeeAlso = true) {
         if (hasInfo) {
             lines.put("  info ");
             lines.put(n);
-            lines.put("                 # Info manual (OpenShellOrg / GNU)\n");
+            lines.put("                 # Info manual (FreeCLI / GNU)\n");
         }
         if (hasMan) {
             lines.put("  man ");

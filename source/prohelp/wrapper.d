@@ -60,7 +60,7 @@ private string bashZshFunction() {
     return q"EOS
 # >>> prohelp wrapper >>>
 # Installed by: prohelp wrapper install
-# Docs: https://openshellorg.github.io/prohelp/shell-help.html
+# Docs: https://freecli.github.io/prohelp/shell-help.html
 help() {
   export PROHELP_AS_HELP=1
   if [ "$#" -eq 0 ]; then
@@ -70,7 +70,7 @@ help() {
   if builtin help "$1" >/dev/null 2>&1; then
     if [ -z "${PROHELP_QUIET:-}" ] && [ ! -f "${HOME}/.config/prohelp/noticed-builtin" ]; then
       printf '%s\n' "prohelp: shell builtin — showing builtin help. PATH commands work via this same \`help\`." >&2
-      printf '%s\n' "         docs: https://openshellorg.github.io/prohelp/shell-help.html" >&2
+      printf '%s\n' "         docs: https://freecli.github.io/prohelp/shell-help.html" >&2
       mkdir -p "${HOME}/.config/prohelp" 2>/dev/null || true
       : > "${HOME}/.config/prohelp/noticed-builtin" 2>/dev/null || true
     fi
@@ -124,7 +124,7 @@ function help {
   if ($cmd -and ($cmd.CommandType -eq 'Cmdlet' -or $cmd.CommandType -eq 'Function' -or $cmd.CommandType -eq 'Alias')) {
     if (-not $env:PROHELP_QUIET -and -not (Test-Path "$HOME/.config/prohelp/noticed-builtin")) {
       Write-Host "prohelp: PowerShell topic — showing Get-Help. External PATH apps use this same help." -ForegroundColor DarkYellow
-      Write-Host "         docs: https://openshellorg.github.io/prohelp/shell-help.html" -ForegroundColor DarkYellow
+      Write-Host "         docs: https://freecli.github.io/prohelp/shell-help.html" -ForegroundColor DarkYellow
       New-Item -ItemType Directory -Force -Path "$HOME/.config/prohelp" | Out-Null
       New-Item -ItemType File -Force -Path "$HOME/.config/prohelp/noticed-builtin" | Out-Null
     }
