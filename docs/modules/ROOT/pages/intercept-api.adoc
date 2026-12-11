@@ -30,7 +30,7 @@ For new D command-line tools, prefer xref:prohelp-cli::index.adoc[prohelp-cli] w
 
 `-lang de` sets the language. The order is `-lang`, then the OS locale, then English. `-help/de` is an unknown mode, not a language.
 
-`?` still opens help and is not shown in documentation. `?:i` and `?:de` still work for this release and print a deprecation warning on stderr that names the replacement. Glued keys such as `?i` do the same for this release (provisional). The next release rejects both.
+`?:i`, `?:de`, glued keys (`?i`), and bare `?` are no longer supported; colon forms exit `2` with the `-help/...` replacement hint.
 
 A `content-ref` path is relative to the schema file. An embedded schema looks beside the executable, then uses a body compiled into the program. It does not read the working directory.
 

@@ -6,6 +6,10 @@ This project maintains a structured release history with links to detailed relea
 
 ---
 
+## 2026-12-11
+
+0.4.0. [Box wrapping, root content dedup, minimalist notice, and FreeCLI alignment](changelog-details/2026-12-11%20-%20layout-notice-freecli-0.4.0.md): inline subsection lists wrap inside the frame without overflowing; root help no longer repeats `description` under a second `Content` section; colon triggers (`?:i`, `?:de`), glued `?i` keys, and bare `?` / `--?` are removed (colon triggers exit `2` with `-help/...` hints); the missing-wrapper notice is condensed to three lines at the end of output.
+
 ## 2026-12-06
 
 0.3.2. The program text now matches: the shell-help docs link, the issues and homepage URLs, the authoring nudge, the generated CI example, the wrapper snippets and the orientation hint point at FreeCLI (`freecli.github.io/prohelp`, `github.com/FreeCLI/prohelp`), and the built-in compatibility topic names Plus Shell (`plush`) instead of open-shell. No behavior change; CentrMark `@mention[openshell]` test fixtures are unchanged on purpose.

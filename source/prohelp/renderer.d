@@ -134,44 +134,177 @@ public string parseColors(string text, bool enableColor = true) {
     return text;
 }
 
+import std.utf : stride;
+
+/// Truncate plain text to at most `maxCols` display columns (code points), appending "..." when cut.
+private string truncateDisplay(string s, int maxCols) {
+    if (maxCols <= 0) return "";
+    if (displayWidth(s) <= maxCols) return s;
+    if (maxCols <= 3) {
+        size_t i = 0;
+        int cols = 0;
+        while (i < s.length && cols < maxCols) {
+            i += stride(s, i);
+            cols++;
+        }
+        return s[0 .. i];
+    }
+    int limit = maxCols - 3;
+    size_t i = 0;
+    int cols = 0;
+    while (i < s.length && cols < limit) {
+        i += stride(s, i);
+        cols++;
+    }
+    return s[0 .. i] ~ "...";
+}
+
+private bool isStyleTagAt(string s, size_t pos, out size_t endPos, out bool isClosing) {
+    endPos = pos;
+    isClosing = false;
+    if (pos >= s.length || s[pos] != '<') return false;
+    auto close = s.indexOf('>', pos);
+    if (close < 0) return false;
+    auto inner = s[pos + 1 .. close];
+    if (inner == "/" || inner == "/color" || inner == "/b" || inner == "/dim") {
+        endPos = close + 1;
+        isClosing = true;
+        return true;
+    }
+    if (inner == "b" || inner == "bold" || inner == "d" || inner == "dim"
+        || inner.startsWith("color=") || inner.startsWith("bg="))
+    {
+        endPos = close + 1;
+        isClosing = false;
+        return true;
+    }
+    return false;
+}
+
+/// Split a single oversized word so each chunk is at most `maxWidth` display columns,
+/// preferring `|` or `/` boundaries and preserving style tags across breaks.
+private string[] splitLongWord(string word, size_t maxWidth) {
+    if (maxWidth == 0) return [word];
+    string[] chunks;
+    string cur = "";
+    size_t curCols = 0;
+    size_t lastBreakByte = 0;
+    string lastBreakTag = "";
+    string activeTag = "";
+
+    size_t i = 0;
+    while (i < word.length) {
+        size_t tagEnd;
+        bool isClosing;
+        if (isStyleTagAt(word, i, tagEnd, isClosing)) {
+            string tag = word[i .. tagEnd];
+            cur ~= tag;
+            activeTag = isClosing ? "" : tag;
+            i = tagEnd;
+            continue;
+        }
+
+        size_t step = stride(word, i);
+        string ch = word[i .. i + step];
+
+        if (curCols >= maxWidth) {
+            if (lastBreakByte > 0 && lastBreakByte < cur.length) {
+                string head = cur[0 .. lastBreakByte];
+                string tail = cur[lastBreakByte .. $];
+                if (lastBreakTag.length) head ~= "</>";
+                chunks ~= head;
+                cur = (lastBreakTag.length ? lastBreakTag : "") ~ tail;
+                curCols = cast(size_t) displayWidth(cur);
+                lastBreakByte = 0;
+                lastBreakTag = "";
+                // If tail alone still meets/exceeds maxWidth, keep splitting on next iteration.
+                if (curCols >= maxWidth) {
+                    string full = cur;
+                    if (activeTag.length) full ~= "</>";
+                    chunks ~= full;
+                    cur = activeTag;
+                    curCols = 0;
+                    lastBreakByte = 0;
+                    lastBreakTag = "";
+                }
+            } else {
+                if (activeTag.length) cur ~= "</>";
+                chunks ~= cur;
+                cur = activeTag;
+                curCols = 0;
+                lastBreakByte = 0;
+                lastBreakTag = "";
+            }
+        }
+
+        cur ~= ch;
+        curCols++;
+        if (ch == "/" || ch == "|") {
+            lastBreakByte = cur.length;
+            lastBreakTag = activeTag;
+        }
+        i += step;
+    }
+
+    if (cur.length > 0 && displayWidth(cur) > 0)
+        chunks ~= cur;
+    return chunks.length ? chunks : [word];
+}
+
 // Wraps text into lines not exceeding target width
 public string[] wrapText(string text, size_t maxWidth) {
     if (text.length == 0) return [""];
-    
+    if (maxWidth == 0) maxWidth = 1;
+
     string[] lines;
     string[] sourceLines = text.split("\n");
 
     foreach (sLine; sourceLines) {
-        string rawLine = stripStyles(sLine);
-        if (rawLine.length <= maxWidth) {
+        if (cast(size_t) displayWidth(sLine) <= maxWidth) {
             lines ~= sLine; // Preserves tags
             continue;
         }
 
         string currentLine = "";
         size_t currentRawLength = 0;
-        
+
         // Read word by word to keep styles intact
         string[] words = sLine.split(" ");
         foreach (word; words) {
-            string rawWord = stripStyles(word);
-            
-            if (currentRawLength + rawWord.length + (currentLine.length > 0 ? 1 : 0) > maxWidth) {
+            size_t rawLen = cast(size_t) displayWidth(word);
+
+            if (rawLen > maxWidth) {
+                if (currentLine.length > 0) {
+                    lines ~= currentLine;
+                    currentLine = "";
+                    currentRawLength = 0;
+                }
+                auto parts = splitLongWord(word, maxWidth);
+                if (parts.length > 1) {
+                    foreach (p; parts[0 .. $ - 1])
+                        lines ~= p;
+                }
+                currentLine = parts[$ - 1];
+                currentRawLength = cast(size_t) displayWidth(currentLine);
+                continue;
+            }
+
+            if (currentRawLength + rawLen + (currentLine.length > 0 ? 1 : 0) > maxWidth) {
                 if (currentLine.length > 0) {
                     lines ~= currentLine;
                     currentLine = word;
-                    currentRawLength = rawWord.length;
+                    currentRawLength = rawLen;
                 } else {
-                    // Word itself is wider than maxWidth, hard wrap
-                    lines ~= word;
+                    currentLine = word;
+                    currentRawLength = rawLen;
                 }
             } else {
                 if (currentLine.length > 0) {
                     currentLine ~= " " ~ word;
-                    currentRawLength += 1 + rawWord.length;
+                    currentRawLength += 1 + rawLen;
                 } else {
                     currentLine = word;
-                    currentRawLength = rawWord.length;
+                    currentRawLength = rawLen;
                 }
             }
         }
@@ -180,6 +313,35 @@ public string[] wrapText(string text, size_t maxWidth) {
         }
     }
     return lines;
+}
+
+/// Wrap `[k1|k2|...]` at `|` boundaries so line 0 fits `firstAvail` and continuations fit `contAvail`.
+private string[] wrapBracketedPipeList(string[] kids, int firstAvail, int contAvail) {
+    string[] outLines;
+    string cur = "[";
+    bool hasItems = false;
+    int avail = firstAvail;
+
+    foreach (kid; kids) {
+        int sepW = hasItems ? 1 : 0;
+        // Reserve 1 column for either trailing '|' (continuation) or closing ']'.
+        int candW = displayWidth(cur) + sepW + displayWidth(kid) + 1;
+        if (hasItems && candW > avail) {
+            outLines ~= cur ~ "|";
+            cur = kid;
+            avail = contAvail;
+            hasItems = true;
+        } else {
+            if (hasItems)
+                cur ~= "|" ~ kid;
+            else {
+                cur ~= kid;
+                hasItems = true;
+            }
+        }
+    }
+    outLines ~= cur ~ "]";
+    return outLines;
 }
 
 /// Terminal columns for styled text (style tags ignored; each code point = 1 col).
@@ -275,31 +437,34 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
         if (cmd.issuesAiUrl.length) metaLines ~= "Report UI: " ~ cmd.issuesAiUrl;
         if (metaLines.length) {
             foreach (ml; metaLines) {
-                foreach (line; wrapText("<color=cyan>" ~ ml ~ "</>", contentWidth))
-                    sb.put(framedRow(line, contentWidth, bx, enableColor));
+                foreach (line; wrapText(ml, contentWidth))
+                    sb.put(framedRow("<color=cyan>" ~ line ~ "</>", contentWidth, bx, enableColor));
             }
             sb.put(framedRow("", contentWidth, bx, enableColor));
         }
     }
 
+    bool renderedRootDescription = false;
     if (summary.length > 0) {
         foreach (line; wrapText(summary, contentWidth))
             sb.put(framedRow(line, contentWidth, bx, enableColor));
+    }
 
+    if (path.length == 0) {
         string desc = cmd.description;
-        if (path.length == 0) {
-            if (auto pLoc = lowerLoc in cmd.locales) {
-                if (pLoc.description.length > 0) desc = pLoc.description;
-            }
+        if (auto pLoc = lowerLoc in cmd.locales) {
+            if (pLoc.description.length > 0) desc = pLoc.description;
         }
-        if (path.length == 0 && desc.length > 0) {
-            sb.put(framedRow("", contentWidth, bx, enableColor));
+        if (desc.length > 0) {
+            if (summary.length > 0)
+                sb.put(framedRow("", contentWidth, bx, enableColor));
             foreach (line; wrapText(desc, contentWidth))
                 sb.put(framedRow(line, contentWidth, bx, enableColor));
+            renderedRootDescription = true;
         }
     }
 
-    if (sec.content.length > 0) {
+    if (sec.content.length > 0 && !(renderedRootDescription && sec.content == cmd.description)) {
         sb.put(framedDivider(" Content ", contentWidth, bx, enableColor));
         foreach (line; wrapText(sec.content, contentWidth))
             sb.put(framedRow(line, contentWidth, bx, enableColor));
@@ -326,22 +491,42 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
             contentWidth, bx, enableColor));
 
         foreach (sub; sec.subsections) {
-            string line = "  <color=green>" ~ sub.name ~ "</>";
+            string head = "  <color=green>" ~ sub.name ~ "</>";
 
             if (sub.inlineExpand && sub.subsections.length > 0) {
                 string[] kids;
                 foreach (k; sub.subsections) kids ~= k.name;
-                line ~= " <color=dim>[" ~ kids.join("|") ~ "]</>";
-            }
+                string singleLine = head ~ " <color=dim>[" ~ kids.join("|") ~ "]</>";
+                if (displayWidth(singleLine) <= contentWidth) {
+                    int pad = contentWidth - displayWidth(singleLine);
+                    if (pad > 32 && sub.summary.length) {
+                        string sum = truncateDisplay(sub.summary, 28);
+                        singleLine ~= replicate(" ", pad - displayWidth(sum) - 2) ~ "<color=dim>" ~ sum ~ "</>";
+                    }
+                    sb.put(framedRow(singleLine, contentWidth, bx, enableColor));
+                } else {
+                    string firstPrefix = head ~ " ";
+                    int firstAvail = contentWidth - displayWidth(firstPrefix);
+                    string contIndent = "    ";
+                    int contAvail = contentWidth - displayWidth(contIndent);
+                    if (firstAvail < 10) firstAvail = 10;
+                    if (contAvail < 10) contAvail = 10;
 
-            int pad = contentWidth - displayWidth(line);
-            if (pad > 32) {
-                string sum = sub.summary;
-                if (displayWidth(sum) > 28) sum = sum[0 .. 25] ~ "...";
-                line ~= replicate(" ", pad - displayWidth(sum) - 2) ~ "<color=dim>" ~ sum ~ "</>";
+                    auto wrappedParts = wrapBracketedPipeList(kids, firstAvail, contAvail);
+                    foreach (idx, part; wrappedParts) {
+                        string row = (idx == 0 ? firstPrefix : contIndent) ~ "<color=dim>" ~ part ~ "</>";
+                        sb.put(framedRow(row, contentWidth, bx, enableColor));
+                    }
+                }
+            } else {
+                string line = head;
+                int pad = contentWidth - displayWidth(line);
+                if (pad > 32 && sub.summary.length) {
+                    string sum = truncateDisplay(sub.summary, 28);
+                    line ~= replicate(" ", pad - displayWidth(sum) - 2) ~ "<color=dim>" ~ sum ~ "</>";
+                }
+                sb.put(framedRow(line, contentWidth, bx, enableColor));
             }
-
-            sb.put(framedRow(line, contentWidth, bx, enableColor));
         }
     }
 
@@ -364,8 +549,7 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
                 string line = "  <color=" ~ flagCol ~ ">" ~ flagsStr ~ "</>";
                 int pad = contentWidth - displayWidth(line);
                 if (pad > 25) {
-                    string desc = opt.description;
-                    if (displayWidth(desc) > 30) desc = desc[0 .. 27] ~ "...";
+                    string desc = truncateDisplay(opt.description, 30);
                     line ~= replicate(" ", pad - displayWidth(desc) - 2) ~ "<color=dim>" ~ desc ~ "</>";
                 }
                 sb.put(framedRow(line, contentWidth, bx, enableColor));
@@ -378,9 +562,62 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
         "  Locale: " ~ localeCode ~ "   |   (-help/interact for interactive help)",
         contentWidth, bx, enableColor));
     sb.put(framedRow(
-        "  Escape: Filename 'help' or '?' can be passed as './help' or './?'",
+        "  Escape: Filename 'help' can be passed as './help'",
         contentWidth, bx, enableColor));
     sb.put(framedEdge(bx.bl, bx.br, "", boxWidth, bx, enableColor));
 
     return sb.data;
+}
+
+unittest {
+    auto cmd = new Command();
+    cmd.name = "rundock";
+    cmd.title = "Rundock";
+    cmd.summary = "A dock for developers to run, manage, and monitor local instances of software.";
+    cmd.description = "Rundock keeps one list of everything you run on this machine for review.";
+
+    auto startSec = new Section();
+    startSec.name = "start";
+    startSec.summary = "The commands to try first";
+
+    auto cmdsSec = new Section();
+    cmdsSec.name = "commands";
+    cmdsSec.summary = "Subcommands";
+    cmdsSec.inlineExpand = true;
+    foreach (name; ["ensure", "serve", "folder", "app", "run", "restart",
+                    "subscribers", "push", "cards", "engine", "mcp", "version"]) {
+        auto sub = new Section();
+        sub.name = name;
+        sub.summary = name ~ " summary";
+        cmdsSec.subsections ~= sub;
+    }
+    cmd.sections = [startSec, cmdsSec];
+
+    auto rootSec = new Section();
+    rootSec.name = cmd.name;
+    rootSec.summary = cmd.summary;
+    rootSec.content = cmd.description;
+    rootSec.subsections = cmd.sections;
+
+    string box = renderSectionBox(cmd, rootSec, [], "en", false);
+
+    // No duplicate Content section on root when rootSec.content == cmd.description.
+    assert(!box.canFind(" Content "));
+    assert(box.count(cmd.description) == 1);
+
+    // Every rendered line has exact box width (no horizontal overflow on inline subsections).
+    auto lines = box.split("\n");
+    int expectedW = -1;
+    foreach (ln; lines) {
+        if (!ln.length) continue;
+        int w = displayWidth(ln);
+        if (expectedW < 0)
+            expectedW = w;
+        else
+            assert(w == expectedW, "Line width mismatch: " ~ ln);
+    }
+    assert(expectedW >= 50 && expectedW <= 80);
+    assert(box.canFind("[ensure|serve|"));
+    assert(box.canFind("version]"));
+    assert(!box.canFind("'?'"));
 }

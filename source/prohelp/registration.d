@@ -87,16 +87,10 @@ void warnIfHelpWrapperMissing(bool enableColor = true) {
     auto reset = enableColor ? "\033[0m" : "";
     auto yellow = enableColor ? "\033[33m" : "";
 
-    stderr.writeln(yellow, bold, "prohelp notice:", reset, " the shell `help` wrapper is not active in this session.");
-    stderr.writeln(dim, "  Builtins still use the shell's own help; PATH commands need the wrapper.", reset);
-    stderr.writeln(dim, "  Docs: ", shellHelpDocsUrl, reset);
-    stderr.writeln(dim, "  Setup:  prohelp help shell-help", reset);
-    stderr.writeln(dim, "          prohelp wrapper status", reset);
-    stderr.writeln(dim, "          prohelp wrapper install", reset);
-    stderr.writeln(dim, "  If a package installed prohelp without the wrapper, that is an installer/", reset);
-    stderr.writeln(dim, "  maintainer bug ", dashEm(), " report it (include distro/package name) at:", reset);
-    stderr.writeln(dim, "  ", prohelpIssuesUrl, reset);
     stderr.writeln();
+    stderr.writeln(yellow, bold, "prohelp:", reset, " This CLI supports the prohelp advanced help system. The `help` command is not detected.");
+    stderr.writeln(dim, "  Run `prohelp wrapper install` to enable `help <command>` in this shell.", reset);
+    stderr.writeln(dim, "  More: `prohelp help shell-help`  |  ", shellHelpDocsUrl, reset);
 }
 
 string registrationBannerLine() {

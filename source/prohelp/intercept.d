@@ -140,14 +140,6 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
 
     string[] path = normalizeTopicArgs(cls.path);
 
-    if (path.length == 1 && path[0] == "?") {
-        writeln("Available languages in " ~ schemaLabel ~ ":");
-        writeln("  - en (English / Fallback)");
-        foreach (lang; cmd.locales.keys)
-            writeln("  - " ~ lang);
-        return InterceptResult(InterceptKind.shown);
-    }
-
     TopicPath directCross;
     bool crossInitial = false;
     if (path.length == 1) {
@@ -164,8 +156,6 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
         rootSec.content = cmd.description;
         rootSec.subsections = cmd.sections;
         targetSection = rootSec;
-        if (!invokedAsHelpWrapper())
-            warnIfHelpWrapperMissing(isStdoutTTY());
     } else if (!crossInitial) {
         targetSection = cmd.findSection(path);
         if (targetSection is null) {
@@ -202,6 +192,8 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
             write(maybeAsciiBoxes(box));
             stdout.flush();
         }
+        if (path.length == 0 && !invokedAsHelpWrapper())
+            warnIfHelpWrapperMissing(color);
     }
 
     return InterceptResult(InterceptKind.shown);
@@ -254,48 +246,14 @@ HelpClassification classifyHelpArgs(string[] args) {
             continue;
         }
 
-        if (isGluedHelpKey(tok)) {
-            // Provisional (CH-27): glued `?i` warns and still opens help for this release.
-            if (sawTrigger) {
-                r.matched = true;
-                r.error = twoTriggers(tool);
-                return r;
-            }
-            sawTrigger = true;
-            r.deprecation = deprecationLine(tok, gluedReplacement(tok));
-            auto key = tok[1 .. $].toLower();
-            HelpMode gluedMode;
-            if (lookupMode(key, gluedMode)) {
-                sawMode = true;
-                r.mode = gluedMode;
-                r.modeName = key;
-            } else if (modeKeyLooksLikeLanguage(key)) {
-                if (!sawLang) {
-                    sawLang = true;
-                    r.lang = key;
-                }
-            } else {
-                r.matched = true;
-                r.error = unknownModeMessage(tool, key);
-                return r;
-            }
-            continue;
-        }
-
         string suffix;
         if (splitColonTrigger(tok, suffix)) {
-            if (sawTrigger) {
-                r.matched = true;
-                r.error = twoTriggers(tool);
-                return r;
-            }
-            sawTrigger = true;
-            if (!applyDeprecatedSuffix(tool, tok, suffix, sawMode, sawLang, r))
-                return r;
-            continue;
+            r.matched = true;
+            r.error = unsupportedColonTriggerMessage(tool, tok, suffix);
+            return r;
         }
 
-        if (low == "?" || low == "help" || low == "--?" || low == "-h" || low == "--help") {
+        if (low == "help" || low == "-h" || low == "--help") {
             if (sawTrigger) {
                 r.matched = true;
                 r.error = twoTriggers(tool);
@@ -506,8 +464,6 @@ HelpClassification classifyHelpArgs(string[] args) {
         r.dumpSubtree = true;
     if (pending.length)
         r.path = pending ~ r.path;
-    if (r.path.length == 1 && r.path[0] == "?")
-        r.listLanguages = true;
     return r;
 }
 
@@ -535,42 +491,12 @@ private string twoTriggers(string tool) {
     return "error: more than one help trigger\n" ~ seeLine(tool);
 }
 
-private string deprecationLine(string tok, string replacement) {
-    return "warning: '" ~ tok ~ "' is deprecated and will be removed in the next release\nuse: " ~ replacement;
-}
-
 private bool isEmptyModeToken(string low) {
     return low == "help/" || low == "-help/" || low == "--help/";
 }
 
 private bool looksLikeBareSwitch(string tok) {
     return tok.length >= 2 && tok[0] == '-' && !(tok.startsWith("./"));
-}
-
-private bool isGluedHelpKey(string tok) {
-    if (tok.length < 2 || tok[0] != '?')
-        return false;
-    if (tok[1] == ':')
-        return false;
-    foreach (char c; tok[1 .. $]) {
-        bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-        if (!alpha)
-            return false;
-    }
-    return true;
-}
-
-private string gluedReplacement(string tok) {
-    auto key = tok[1 .. $].toLower();
-    HelpMode mode;
-    if (lookupMode(key, mode))
-        return replacementFor(mode, "");
-    if (modeKeyLooksLikeLanguage(key))
-        return "-help -lang " ~ key;
-    auto sug = suggestMode(key);
-    if (sug.length)
-        return "-help/" ~ sug;
-    return "-help/interact";
 }
 
 private bool splitColonTrigger(string tok, out string suffix) {
@@ -584,23 +510,18 @@ private bool splitColonTrigger(string tok, out string suffix) {
     return true;
 }
 
-private bool applyDeprecatedSuffix(string tool, string tok, string suffix, ref bool sawMode, ref bool sawLang, ref HelpClassification r) {
+private string unsupportedColonTriggerMessage(string tool, string tok, string suffix) {
     bool wantInteract;
     bool wantPane;
     bool wantText;
     bool wantJson;
-    bool listLoc;
     string lang;
-    int parts;
+    bool validHint = true;
+
     foreach (part; suffix.split(",")) {
         auto opt = part.strip().toLower();
         if (!opt.length)
             continue;
-        parts++;
-        if (opt == "?") {
-            listLoc = true;
-            continue;
-        }
         if (opt == "i" || opt == "interact" || opt == "interactive") {
             wantInteract = true;
             continue;
@@ -617,93 +538,30 @@ private bool applyDeprecatedSuffix(string tool, string tok, string suffix, ref b
             wantJson = true;
             continue;
         }
-        if (opt == "viewport" || opt == "tui" || opt == "txt" || opt == "static") {
-            r.matched = true;
-            r.error = unknownModeMessage(tool, opt);
-            return false;
-        }
-        if (modeKeyLooksLikeLanguage(opt)) {
-            if (lang.length) {
-                r.matched = true;
-                r.error = "error: option '-lang' given twice\n" ~ seeLine(tool);
-                return false;
+        if (modeKeyLooksLikeLanguage(opt) && !lang.length) {
+            string why;
+            if (acceptOutputLangCode(opt, why)) {
+                lang = opt;
+                continue;
             }
-            lang = opt;
-            continue;
         }
-        r.matched = true;
-        r.error = unknownModeMessage(tool, opt);
-        return false;
+        validHint = false;
+        break;
     }
 
-    bool comboPane = wantInteract && wantPane && !wantText && !wantJson;
-    int modes;
-    if (comboPane)
-        modes = 1;
-    else {
-        if (wantInteract) modes++;
-        if (wantPane) modes++;
-        if (wantText) modes++;
-        if (wantJson) modes++;
-    }
-    if (listLoc && (modes > 0 || lang.length)) {
-        r.matched = true;
-        r.error = "error: unknown help mode in '" ~ tok ~ "'\n" ~ seeLine(tool);
-        return false;
-    }
-    if (modes > 1) {
-        r.matched = true;
-        r.error = "error: more than one help mode\n  use one of: i, interact, text, json\n" ~ seeLine(tool);
-        return false;
-    }
-    HelpMode mode = HelpMode.none;
-    if (comboPane || (wantPane && modes == 1))
-        mode = HelpMode.pane;
-    else if (wantInteract)
-        mode = HelpMode.interact;
-    else if (wantText)
-        mode = HelpMode.text;
-    else if (wantJson)
-        mode = HelpMode.json;
+    int modes = (wantInteract && wantPane && !wantText && !wantJson)
+        ? 1
+        : (wantInteract ? 1 : 0) + (wantPane ? 1 : 0) + (wantText ? 1 : 0) + (wantJson ? 1 : 0);
 
-    if (modes == 1) {
-        if (sawMode) {
-            r.matched = true;
-            r.error = "error: more than one help mode ('" ~ r.modeName ~ "' and 'more')\n"
-                ~ "  use one of: i, interact, text, json\n" ~ seeLine(tool);
-            return false;
-        }
-        sawMode = true;
-        r.mode = mode;
-        if (mode == HelpMode.pane)
-            r.modeName = "pane";
-        else if (mode == HelpMode.interact)
-            r.modeName = "i";
-        else if (mode == HelpMode.text)
-            r.modeName = "text";
-        else if (mode == HelpMode.json)
-            r.modeName = "json";
+    if (validHint && modes <= 1) {
+        HelpMode mode = HelpMode.none;
+        if (wantPane) mode = HelpMode.pane;
+        else if (wantInteract) mode = HelpMode.interact;
+        else if (wantText) mode = HelpMode.text;
+        else if (wantJson) mode = HelpMode.json;
+        return "error: '" ~ tok ~ "' is no longer supported\n  use: " ~ replacementFor(mode, lang) ~ "\n" ~ seeLine(tool);
     }
-    if (lang.length) {
-        string why;
-        if (!acceptOutputLangCode(lang, why)) {
-            r.matched = true;
-            r.error = "error: invalid language code '" ~ lang ~ "'\n  write: en_us, en-US or enus";
-            return false;
-        }
-        if (sawLang) {
-            r.matched = true;
-            r.error = "error: option '-lang' given twice\n" ~ seeLine(tool);
-            return false;
-        }
-        sawLang = true;
-        r.lang = lang;
-    }
-    if (listLoc)
-        r.listLocales = true;
-    auto repl = replacementFor(r.mode, r.lang);
-    r.deprecation = deprecationLine(tok, repl);
-    return true;
+    return "error: '" ~ tok ~ "' is no longer supported\n" ~ seeLine(tool);
 }
 
 private bool applyModeKey(string tool, string tok, string key, ref bool sawMode, ref HelpClassification r) {
@@ -955,30 +813,27 @@ unittest {
     assert(legacy.matched && legacy.mode == HelpMode.none);
 
     auto q = classifyHelpArgs(["tool", "?"]);
-    assert(q.matched && !q.deprecation.length);
+    assert(!q.matched);
+
+    auto qm = classifyHelpArgs(["tool", "--?"]);
+    assert(!qm.matched);
 
     auto old = classifyHelpArgs(["tool", "?:i"]);
-    assert(old.matched && old.mode == HelpMode.interact);
-    assert(old.deprecation.canFind("?:i"));
-    assert(old.deprecation.canFind("deprecated"));
-    assert(old.deprecation.canFind("-help/i"));
+    assert(old.matched && old.error.canFind("?:i"));
+    assert(old.error.canFind("no longer supported"));
+    assert(old.error.canFind("use: -help/i"));
 
     auto oldPane = classifyHelpArgs(["tool", "?:i,pane"]);
-    assert(oldPane.matched && oldPane.mode == HelpMode.pane);
-    assert(oldPane.deprecation.canFind("-help/pane"));
+    assert(oldPane.matched && oldPane.error.canFind("use: -help/pane"));
 
     auto oldLang = classifyHelpArgs(["tool", "?:de"]);
-    assert(oldLang.matched && oldLang.lang == "de" && oldLang.mode == HelpMode.none);
-    assert(oldLang.deprecation.canFind("-help -lang de"));
+    assert(oldLang.matched && oldLang.error.canFind("use: -help -lang de"));
 
     auto oldBoth = classifyHelpArgs(["tool", "?:de,i"]);
-    assert(oldBoth.mode == HelpMode.interact && oldBoth.lang == "de");
-    assert(oldBoth.deprecation.canFind("-help/i -lang de"));
+    assert(oldBoth.matched && oldBoth.error.canFind("use: -help/i -lang de"));
 
     auto glued = classifyHelpArgs(["tool", "?i"]);
-    assert(glued.matched && !glued.error.length && glued.mode == HelpMode.interact);
-    assert(glued.deprecation.canFind("deprecated"));
-    assert(glued.deprecation.canFind("-help/i"));
+    assert(!glued.matched);
 
     auto prefix = classifyHelpArgs(["tool", "-help/inter"]);
     assert(prefix.matched && prefix.error.canFind("did you mean: interact"));
