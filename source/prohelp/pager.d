@@ -1,5 +1,6 @@
 module prohelp.pager;
 
+import prohelp.optsyntax : displayFlags;
 import std.stdio;
 import std.string;
 import std.conv;
@@ -161,7 +162,7 @@ private void renderTUIFrame(TUIState state) {
     }
     // Filter options
     foreach (opt; state.activeSection.options) {
-        string flagsStr = opt.flags.join(", ");
+        string flagsStr = displayFlags(opt.flags);
         if (state.searchQuery.length == 0 || flagsStr.toLower().indexOf(state.searchQuery.toLower()) != -1 || opt.description.toLower().indexOf(state.searchQuery.toLower()) != -1) {
             state.filteredItemNames ~= flagsStr;
             string tier = opt.dominance == "high" ? "<color=cyan>high</>" : (opt.dominance == "low" ? "<color=dim>low</>" : "med ");

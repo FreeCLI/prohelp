@@ -285,38 +285,34 @@ HelpClassification classifyHelpArgs(string[] args) {
             continue;
         }
 
-        if (sp.kind == SlashKind.legacyDash) {
-            if (sp.segments.length == 1 && sp.segments[0].toLower() == "help" && !sp.hasEquals) {
-                if (sawTrigger) {
-                    r.matched = true;
-                    r.error = twoTriggers(tool);
-                    return r;
-                }
-                sawTrigger = true;
-                continue;
-            }
-            if (sp.segments.length && sp.segments[0].toLower() == "help") {
-                r.matched = true;
-                r.error = "error: invalid option '" ~ tok ~ "'\n  use: -help"
-                    ~ (sp.segments.length > 1 ? "/" ~ sp.segments[1] : "")
-                    ~ "\n" ~ seeLine(tool);
-                return r;
-            }
-            if (sawTrigger) {
-                r.matched = true;
-                r.error = "error: unknown option '" ~ tok ~ "'\n" ~ seeLine(tool);
-                return r;
-            }
-            unknownSwitches ~= tok;
-            continue;
+        if (sp.kind == SlashKind.endOfOptions) {
+            // NS-15: everything after a bare `--` is an operand.
+            if (sawTrigger)
+                r.path ~= args[i .. $];
+            break;
+        }
+        if (sp.kind == SlashKind.badDash) {
+            r.matched = true;
+            r.error = "error: invalid option '" ~ tok ~ "': three or more dashes are not an option\n" ~ seeLine(tool);
+            return r;
         }
 
         if (sp.kind == SlashKind.switchPath && sp.segments.length) {
             auto head = sp.segments[0].toLower();
             if (head == "lang") {
                 if (sp.hasEquals) {
-                    setLang(langError, "error: invalid option '-lang=" ~ sp.equalsValue
-                        ~ "': hyphen switches take a space-separated value\n  write: -lang " ~ sp.equalsValue);
+                    if (sawLang) {
+                        setLang(langError, "error: option '-lang' given twice");
+                        continue;
+                    }
+                    string whyEq;
+                    if (!acceptOutputLangCode(sp.equalsValue, whyEq)) {
+                        setLang(langError, "error: invalid language code '" ~ sp.equalsValue
+                            ~ "'\n  write: en_us, en-US or enus");
+                        continue;
+                    }
+                    r.lang = sp.equalsValue;
+                    sawLang = true;
                     continue;
                 }
                 if (sp.segments.length != 1) {
@@ -860,9 +856,17 @@ unittest {
     assert(hslash.error.canFind("takes no '/key'"));
     assert(hslash.error.canFind("-help/i"));
 
-    auto eq = classifyHelpArgs(["tool", "-lang=de", "-help"]);
-    assert(eq.error.canFind("space-separated"));
-    assert(eq.error.canFind("-lang de"));
+    auto eq = classifyHelpArgs(["tool", "--lang=de", "-help"]);
+    assert(!eq.error.length && eq.lang == "de");
+
+    auto dblHelp = classifyHelpArgs(["tool", "--help/json"]);
+    assert(!dblHelp.error.length && dblHelp.matched);
+
+    auto tripled = classifyHelpArgs(["tool", "---help"]);
+    assert(tripled.error.canFind("three or more dashes"));
+
+    auto ended = classifyHelpArgs(["tool", "--", "-help"]);
+    assert(!ended.matched);
 
     auto missing = classifyHelpArgs(["tool", "-help", "-lang"]);
     assert(missing.error.canFind("needs a language code"));

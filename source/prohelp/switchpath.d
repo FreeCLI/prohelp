@@ -13,8 +13,11 @@ import std.string;
  * nested settings.
  *
  * A level is not part of the path. `-clean 2` and `-clean high` are the
- * switch `-clean` plus a value (see `prohelp.level`). Repeated `!` and
- * `--2` / `--high` are not intensity.
+ * switch `-clean` plus a value (see `prohelp.level`). Repeated `!` is not
+ * intensity.
+ *
+ * `--video/codec` is the same switch path written with two dashes; bare
+ * `--` ends options and `---x` is a usage error (NS-15, 2026-12-12).
  *
  * Values that start with a hyphen follow NS-15. This parser does not invent
  * a second rule: a token still wrapped in double quotes whose text starts
@@ -26,16 +29,23 @@ enum SlashKind {
     plain,
     topic,
     switchPath,
+    /// No longer produced: `--name` is a first-class long option (switchPath, doubleDash).
     legacyDash,
     valueEscape,
     dottedValue,
-    quotedHyphen
+    quotedHyphen,
+    /// Bare `--`: end of options; everything after it is an operand.
+    endOfOptions,
+    /// Three or more dashes (`---x`): a usage error (CD-8).
+    badDash
 }
 
 struct SlashToken {
     SlashKind kind;
     string[] segments;
     string raw;
+    /// Written with two dashes (`--video/codec`).
+    bool doubleDash;
     bool hasEquals;
     string equalsValue;
     /// Quoted hyphen text, dotted-value text, or the text after a leading `:`.
@@ -73,8 +83,17 @@ SlashToken parseSlashToken(string raw) {
         return t;
     }
 
+    if (tok == "--") {
+        t.kind = SlashKind.endOfOptions;
+        return t;
+    }
+    if (tok.startsWith("---")) {
+        t.kind = SlashKind.badDash;
+        return t;
+    }
     if (tok.startsWith("--")) {
-        t.kind = SlashKind.legacyDash;
+        t.kind = SlashKind.switchPath;
+        t.doubleDash = true;
         splitSwitchBody(tok[2 .. $], t);
         return t;
     }
@@ -127,9 +146,12 @@ unittest {
     assert(topic.kind == SlashKind.topic);
     assert(topic.segments == ["commit", "options"]);
 
-    auto legacy = parseSlashToken("--help");
-    assert(legacy.kind == SlashKind.legacyDash);
-    assert(legacy.segments == ["help"]);
+    auto dbl = parseSlashToken("--help");
+    assert(dbl.kind == SlashKind.switchPath && dbl.doubleDash);
+    assert(dbl.segments == ["help"]);
+    assert(parseSlashToken("--video/codec").segments == ["video", "codec"]);
+    assert(parseSlashToken("--").kind == SlashKind.endOfOptions);
+    assert(parseSlashToken("---x").kind == SlashKind.badDash);
 
     auto eq = parseSlashToken("-lang=de");
     assert(eq.hasEquals);

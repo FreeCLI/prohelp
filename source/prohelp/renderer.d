@@ -1,5 +1,6 @@
 module prohelp.renderer;
 
+import prohelp.optsyntax : displayFlags;
 import std.stdio;
 import std.string;
 import std.conv;
@@ -631,10 +632,10 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
                 contentWidth, bx, enableColor));
 
             int[] flagWidths;
-            foreach (opt; tierOpts) flagWidths ~= displayWidth(opt.flags.join(", "));
+            foreach (opt; tierOpts) flagWidths ~= displayWidth(displayFlags(opt.flags));
             int flagW = nameColumnWidth(flagWidths, contentWidth);
             foreach (opt; tierOpts) {
-                string flagsStyled = "<color=" ~ tierColors[tIdx] ~ ">" ~ opt.flags.join(", ") ~ "</>";
+                string flagsStyled = "<color=" ~ tierColors[tIdx] ~ ">" ~ displayFlags(opt.flags) ~ "</>";
                 foreach (row; twoColumnRows(flagsStyled, opt.description, flagW, contentWidth))
                     sb.put(framedRow(row, contentWidth, bx, enableColor));
             }

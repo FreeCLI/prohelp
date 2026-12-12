@@ -12,6 +12,7 @@ import prohelp.console;
 import prohelp.nudge;
 import prohelp.renderer : docsRepeatsRepo;
 import prohelp.parser;
+import prohelp.optsyntax;
 
 enum FindingLevel { error, warning, info }
 
@@ -131,6 +132,44 @@ void checkCommand(ref CheckReport report, Command cmd) {
 
     foreach (sec; cmd.sections)
         walkSection(report, sec, sec.name, 1);
+
+    checkOptionSyntax(report, cmd);
+}
+
+/// NS-15 (2026-12-12): declared option spellings, bundle collisions, and example tokens.
+void checkOptionSyntax(ref CheckReport report, Command cmd) {
+    string[] flags;
+    void collect(Section sec, string path) {
+        auto where = "section '" ~ path ~ "'";
+        foreach (opt; sec.options) {
+            foreach (f; opt.flags) {
+                auto problem = checkDeclaredFlag(f);
+                if (problem.length)
+                    add(report, FindingLevel.error, where, "NS-15: " ~ problem);
+                flags ~= f;
+            }
+        }
+        foreach (i, ex; sec.examples) {
+            foreach (tok; ex.command.split()) {
+                auto t = tok.strip("\"'`");
+                if (t.startsWith("---"))
+                    add(report, FindingLevel.error, where, "NS-15: example #" ~ (i + 1).to!string
+                        ~ " uses '" ~ t ~ "'; three or more dashes are a usage error");
+                else if (t == "?" || (t.startsWith("?") && t.length > 1 && t[1] != '?' && t[1] != '/'))
+                    add(report, FindingLevel.error, where, "CH-27: example #" ~ (i + 1).to!string
+                        ~ " uses '" ~ t ~ "'; write -help, -help/i or help");
+            }
+        }
+        foreach (sub; sec.subsections)
+            collect(sub, path ~ " / " ~ sub.name);
+    }
+    foreach (sec; cmd.sections)
+        collect(sec, sec.name);
+
+    auto schema = OptionSchema.fromFlags(flags);
+    foreach (name; bundleCollisions(schema))
+        add(report, FindingLevel.error, "command", "NS-15: long option '" ~ name
+            ~ "' also reads as a bundle of declared short options; rename it");
 }
 
 private void walkSection(ref CheckReport report, Section sec, string path, int displayLevel) {
@@ -253,6 +292,27 @@ int runCheckCommand(string[] args) {
     auto report = checkSchemaFile(path);
     import prohelp.renderer : isStdoutTTY;
     return printCheckReport(report, strict, isStdoutTTY());
+}
+
+unittest {
+    auto cmd = new Command();
+    cmd.name = "demo";
+    auto sec = new Section();
+    sec.name = "usage";
+    foreach (f; [["-x"], ["-v"], ["--xv"], ["---force"], ["-d-lang"], ["--dry-run"]]) {
+        auto o = new Option();
+        o.flags = f;
+        sec.options ~= o;
+    }
+    auto ex = new Example();
+    ex.command = "demo ? ensure";
+    sec.examples ~= ex;
+    cmd.sections ~= sec;
+    CheckReport r;
+    checkOptionSyntax(r, cmd);
+    assert(r.errors == 4);
+    assert(r.findings.any!(f => f.message.canFind("'xv'")));
+    assert(r.findings.any!(f => f.message.canFind("CH-27")));
 }
 
 unittest {

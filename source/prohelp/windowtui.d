@@ -1,5 +1,6 @@
 module prohelp.windowtui;
 
+import prohelp.optsyntax : displayFlags;
 import prohelp.console;
 import prohelp.content;
 import prohelp.crosstool;
@@ -334,7 +335,7 @@ RenderLine[] layoutWindow(HelpWindow w, int innerWidth) {
     if (w.section !is null && w.section.options.length) {
         addWrapped("<color=green>Options</>", -1);
         foreach (opt; w.section.options) {
-            string flags = opt.flags.join(", ");
+            string flags = displayFlags(opt.flags);
             addWrapped("  " ~ flags ~ "  <color=dim>" ~ opt.description ~ "</>", -1);
         }
         lines ~= RenderLine("");
