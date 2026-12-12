@@ -8,6 +8,8 @@ This project maintains a structured release history with links to detailed relea
 
 ## 2026-12-12
 
+0.5.2. [Long names that look like bundles are allowed](changelog-details/2026-12-12%20-%20bundle-note-0.5.2.md): a long option such as tar's `--xz` beside `-x` and `-z` is allowed. `--xz` is the long option and one-dash `-xz` is the bundle `-x -z`. `prohelp check` reports this as an info note instead of an error, so `--strict` passes.
+
 0.5.1. [The `help` binary follows NS-15](changelog-details/2026-12-12%20-%20help-binary-ns15-0.5.1.md): `help -h`, `help -help` and `help --help` print its usage; `---help` and other invalid options exit 2; after a bare `--` every token is a topic. New module `prohelp.helpbin`.
 
 0.5.0. [GNU-based option syntax](changelog-details/2026-12-12%20-%20option-syntax-0.5.0.md): follows the 2026-12-12 NS-15 rules. `--long` and `--long=value` are first-class (no warnings), `-long` works for declared long names, bundles need declared short letters, bare `--` ends options, and `---x` is a usage error. `prohelp check` fails on nonconforming option names, long names that read as a bundle of declared shorts, and examples that use `---x` or bare `?`. Help lists long options as `--name`. New module `prohelp.optsyntax`.

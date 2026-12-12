@@ -168,8 +168,9 @@ void checkOptionSyntax(ref CheckReport report, Command cmd) {
 
     auto schema = OptionSchema.fromFlags(flags);
     foreach (name; bundleCollisions(schema))
-        add(report, FindingLevel.error, "command", "NS-15: long option '" ~ name
-            ~ "' also reads as a bundle of declared short options; rename it");
+        add(report, FindingLevel.info, "command", "NS-15: long option '" ~ name
+            ~ "' is spelled only as '--" ~ name ~ "'; '-" ~ name
+            ~ "' is read as a bundle of declared short options");
 }
 
 private void walkSection(ref CheckReport report, Section sec, string path, int displayLevel) {
@@ -310,8 +311,10 @@ unittest {
     cmd.sections ~= sec;
     CheckReport r;
     checkOptionSyntax(r, cmd);
-    assert(r.errors == 4);
-    assert(r.findings.any!(f => f.message.canFind("'xv'")));
+    assert(r.errors == 3);
+    assert(r.infos == 1);
+    assert(r.findings.any!(f => f.level == FindingLevel.info && f.message.canFind("'xv'")));
+    assert(!r.findings.any!(f => f.level == FindingLevel.error && f.message.canFind("'xv'")));
     assert(r.findings.any!(f => f.message.canFind("CH-27")));
 }
 

@@ -10,8 +10,9 @@ import std.string : indexOf;
  *
  * `-x` is a short option and `--long` a long option (`--long=value` too).
  * `-long` is also accepted when `long` is a declared long name. `-xvz` is a
- * bundle only when every letter is a declared short and no long option is
- * named `xvz`; `-x,v,z` and `-x-v-z` are always bundles. Bare `--` ends
+ * bundle when every letter is a declared short, even if a long option is
+ * named `xvz`; that long is then reached only as `--xvz` (decided
+ * 2026-12-12, 0.5.2). `-x,v,z` and `-x-v-z` are always bundles. Bare `--` ends
  * options and a lone `-` is the stdin/stdout operand. Nesting uses `/`
  * (`--video/codec x264`).
  *
@@ -146,7 +147,9 @@ OptToken classifyOption(string tok, const OptionSchema schema) {
     auto eq = body.indexOf('=');
     if (eq != -1) { t.hasValue = true; t.value = body[eq + 1 .. $]; body = body[0 .. eq]; }
 
-    if (schema.hasLong(body)) {
+    // A one-dash name made only of declared short letters is a GNU bundle,
+    // even when a long option has that name; `--name` still means the long.
+    if (schema.hasLong(body) && !(body.length > 1 && !t.hasValue && allDeclaredShorts(body, schema))) {
         t.kind = OptKind.longOpt;
         t.names = [body];
         return t;
@@ -219,7 +222,19 @@ string checkDeclaredFlag(string flag) {
     return "";
 }
 
-/// Long names that read as a bundle of the tool's own declared shorts (NS-15 item 3).
+private bool allDeclaredShorts(string body, const OptionSchema schema) {
+    if (body.canFind('/') || body.canFind('-'))
+        return false;
+    foreach (c; body)
+        if (!schema.hasShort([c].idup)) return false;
+    return true;
+}
+
+/**
+ * Long names that a one-dash `-name` would read as a bundle of the tool's
+ * own declared shorts (NS-15 item 3, narrowed 2026-12-12). Allowed: `--name`
+ * is the long, `-name` is the bundle. Reported as a note, not an error.
+ */
 string[] bundleCollisions(const OptionSchema schema) {
     string[] bad;
     foreach (l; schema.longs) {
@@ -262,8 +277,18 @@ unittest {
     assert(c.kind == OptKind.bundle && c.names == ["x", "v", "z"]);
     auto h = classifyOption("-x-v-z", s);
     assert(h.kind == OptKind.bundle && h.names == ["x", "v", "z"]);
-    // A declared long wins over a bundle reading (check forbids the clash).
-    assert(classifyOption("-xv", s).kind == OptKind.longOpt);
+    // One dash: declared short letters make a bundle, even beside a long `xv`.
+    auto xv = classifyOption("-xv", s);
+    assert(xv.kind == OptKind.bundle && xv.names == ["x", "v"]);
+    // Two dashes: always the long.
+    auto lxv = classifyOption("--xv", s);
+    assert(lxv.kind == OptKind.longOpt && lxv.names == ["xv"]);
+
+    auto tar = OptionSchema.fromFlags(["-x", "-z", "-J", "--xz", "--extract"]);
+    auto txz = classifyOption("-xz", tar);
+    assert(txz.kind == OptKind.bundle && txz.names == ["x", "z"]);
+    assert(classifyOption("--xz", tar).kind == OptKind.longOpt);
+    assert(bundleCollisions(tar) == ["xz"]);
 
     assert(classifyOption("--verb", s).message.canFind("not abbreviated"));
     assert(classifyOption("-ofile", s).message.canFind("no attached value"));
