@@ -166,7 +166,7 @@ Command starterCommand(string name) {
     usage.content = cmd.name ~ " [options]";
     auto ex = new Example();
     ex.title = "Show progressive help";
-    ex.command = cmd.name ~ " ?";
+    ex.command = cmd.name ~ " -help";
     usage.examples ~= ex;
     cmd.sections ~= usage;
     return cmd;
@@ -243,7 +243,7 @@ int runInitCommand(string[] args) {
     writeln("Next:");
     writeln("  prohelp fill ", path);
     writeln("  prohelp check ", path);
-    writeln("  prohelp ", path, " ?");
+    writeln("  prohelp ", path, " -help");
 
     if (doFill)
         return runFillCommand([path]);
@@ -304,7 +304,7 @@ private void fillInteractive(Command cmd) {
         if (!sec.examples.length && promptYes("  add an example?", true)) {
             auto ex = new Example();
             ex.title = prompt("  example title", "Show progressive help");
-            ex.command = prompt("  example command", cmd.name ~ " ?");
+            ex.command = prompt("  example command", cmd.name ~ " -help");
             sec.examples ~= ex;
         }
     }
