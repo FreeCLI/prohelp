@@ -344,6 +344,111 @@ private string[] wrapBracketedPipeList(string[] kids, int firstAvail, int contAv
     return outLines;
 }
 
+/// Wrap one logical line with a hanging indent: the first line uses `width`,
+/// continuation lines are prefixed with `indent` spaces and wrap to `width - indent`.
+public string[] wrapHanging(string text, size_t width, size_t indent) {
+    if (indent + 10 > width) indent = 0;
+    auto first = wrapText(text, width);
+    if (first.length <= 1 || indent == 0) return first;
+    // Re-wrap everything after the first line into the narrower column.
+    string head = first[0];
+    string rest = first[1 .. $].join(" ");
+    string pad = replicate(" ", indent);
+    string[] lines = [head];
+    foreach (ln; wrapText(rest, width - indent))
+        lines ~= pad ~ ln;
+    return lines;
+}
+
+/// Leading space count of a plain line.
+private size_t leadingSpaces(string s) {
+    size_t n = 0;
+    while (n < s.length && s[n] == ' ') n++;
+    return n;
+}
+
+/// Wrap body text. Lines that start a command (the program name, `$ `, or a
+/// leading indent) keep their indent and continue with a hanging indent so long
+/// usage lines never run past the right edge or lose their shape.
+public string[] wrapBody(string text, size_t width, string programName) {
+    string[] outLines;
+    foreach (src; text.split("\n")) {
+        size_t lead = leadingSpaces(src);
+        string trimmed = src[lead .. $];
+        bool isCommand = (programName.length && (trimmed == programName
+                || trimmed.startsWith(programName ~ " ")))
+            || trimmed.startsWith("$ ");
+        size_t hang = lead + (isCommand ? 4 : 0);
+        outLines ~= wrapHanging(src, width, hang);
+    }
+    return outLines.length ? outLines : [""];
+}
+
+/// True when `docs` is only the repository address (the repo URL itself, its
+/// README anchor, or a file inside the repo). Such a link is the Repo line again.
+public bool docsRepeatsRepo(string docs, string repo) {
+    import std.string : strip;
+    string norm(string u) {
+        u = u.strip.toLower;
+        foreach (p; ["https://", "http://"]) if (u.startsWith(p)) u = u[p.length .. $];
+        if (u.startsWith("www.")) u = u[4 .. $];
+        while (u.length && u[$ - 1] == '/') u = u[0 .. $ - 1];
+        if (u.endsWith(".git")) u = u[0 .. $ - 4];
+        return u;
+    }
+    if (!docs.length) return false;
+    auto d = norm(docs);
+    if (repo.length) {
+        auto h = norm(repo);
+        if (d == h || d.startsWith(h ~ "#") || d.startsWith(h ~ "/blob/")
+            || d.startsWith(h ~ "/tree/") || d.startsWith(h ~ "/wiki"))
+            return true;
+    }
+    // A bare github.com/org/repo address (with or without a README anchor) is a repo, not docs.
+    auto parts = d.split("#")[0].split("/");
+    if (parts.length == 3 && (parts[0] == "github.com" || parts[0] == "gitlab.com" || parts[0] == "codeberg.org"))
+        return true;
+    return false;
+}
+
+/// Two-column list row: `  name   summary`, summary wrapped under its own column.
+private string[] twoColumnRows(string nameStyled, string summary, int nameCol, int contentWidth) {
+    string[] rows;
+    int lead = 2;
+    int sumCol = lead + nameCol + 2;
+    int sumW = contentWidth - sumCol;
+    string first = replicate(" ", lead) ~ nameStyled;
+    int nameW = displayWidth(nameStyled);
+    if (!summary.length || sumW < 16) {
+        rows ~= first;
+        if (summary.length)
+            foreach (ln; wrapText(summary, contentWidth - lead - 4))
+                rows ~= replicate(" ", lead + 4) ~ "<color=dim>" ~ ln ~ "</>";
+        return rows;
+    }
+    auto sumLines = wrapText(summary, sumW);
+    size_t i = 0;
+    if (nameW <= nameCol) {
+        rows ~= first ~ replicate(" ", sumCol - lead - nameW) ~ "<color=dim>" ~ sumLines[0] ~ "</>";
+        i = 1;
+    } else {
+        rows ~= first;
+    }
+    foreach (ln; sumLines[i .. $])
+        rows ~= replicate(" ", sumCol) ~ "<color=dim>" ~ ln ~ "</>";
+    return rows;
+}
+
+private int nameColumnWidth(int[] widths, int contentWidth) {
+    int m = 0;
+    foreach (w; widths) if (w > m) m = w;
+    int cap = contentWidth / 3;
+    if (cap < 12) cap = 12;
+    if (m > cap) m = cap;
+    if (m < 8) m = 8;
+    return m;
+}
+
 /// Terminal columns for styled text (style tags ignored; each code point = 1 col).
 /// Box-drawing is one column; do not use `.length` (UTF-8 byte length) for layout.
 public int displayWidth(string styled) {
@@ -431,7 +536,8 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
         string[] metaLines;
         if (cmd.title.length && cmd.title != cmd.name)
             metaLines ~= "App: " ~ cmd.title ~ "  (" ~ cmd.name ~ ")";
-        if (cmd.docsUrl.length) metaLines ~= "Docs: " ~ cmd.docsUrl;
+        if (cmd.docsUrl.length && !docsRepeatsRepo(cmd.docsUrl, cmd.homepage))
+            metaLines ~= "Docs: " ~ cmd.docsUrl;
         if (cmd.homepage.length) metaLines ~= "Repo: " ~ cmd.homepage;
         if (cmd.issuesUrl.length) metaLines ~= "Issues: " ~ cmd.issuesUrl;
         if (cmd.issuesAiUrl.length) metaLines ~= "Report UI: " ~ cmd.issuesAiUrl;
@@ -466,7 +572,7 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
 
     if (sec.content.length > 0 && !(renderedRootDescription && sec.content == cmd.description)) {
         sb.put(framedDivider(" Content ", contentWidth, bx, enableColor));
-        foreach (line; wrapText(sec.content, contentWidth))
+        foreach (line; wrapBody(sec.content, contentWidth, cmd.name))
             sb.put(framedRow(line, contentWidth, bx, enableColor));
     }
 
@@ -479,7 +585,7 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
             }
             if (ex.command.length) {
                 auto prefix = ex.title.length ? "    " : "  ";
-                foreach (line; wrapText(prefix ~ ex.command, contentWidth))
+                foreach (line; wrapHanging(prefix ~ ex.command, contentWidth, prefix.length + 4))
                     sb.put(framedRow(line, contentWidth, bx, enableColor));
             }
         }
@@ -490,42 +596,23 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
             " Sections (Run: '" ~ cmd.name ~ " help <section>' to view) ",
             contentWidth, bx, enableColor));
 
+        int[] nameWidths;
+        foreach (sub; sec.subsections) nameWidths ~= displayWidth(sub.name);
+        int nameCol = nameColumnWidth(nameWidths, contentWidth);
+
         foreach (sub; sec.subsections) {
-            string head = "  <color=green>" ~ sub.name ~ "</>";
+            string nameStyled = "<color=green>" ~ sub.name ~ "</>";
+            foreach (row; twoColumnRows(nameStyled, sub.summary, nameCol, contentWidth))
+                sb.put(framedRow(row, contentWidth, bx, enableColor));
 
             if (sub.inlineExpand && sub.subsections.length > 0) {
                 string[] kids;
                 foreach (k; sub.subsections) kids ~= k.name;
-                string singleLine = head ~ " <color=dim>[" ~ kids.join("|") ~ "]</>";
-                if (displayWidth(singleLine) <= contentWidth) {
-                    int pad = contentWidth - displayWidth(singleLine);
-                    if (pad > 32 && sub.summary.length) {
-                        string sum = truncateDisplay(sub.summary, 28);
-                        singleLine ~= replicate(" ", pad - displayWidth(sum) - 2) ~ "<color=dim>" ~ sum ~ "</>";
-                    }
-                    sb.put(framedRow(singleLine, contentWidth, bx, enableColor));
-                } else {
-                    string firstPrefix = head ~ " ";
-                    int firstAvail = contentWidth - displayWidth(firstPrefix);
-                    string contIndent = "    ";
-                    int contAvail = contentWidth - displayWidth(contIndent);
-                    if (firstAvail < 10) firstAvail = 10;
-                    if (contAvail < 10) contAvail = 10;
-
-                    auto wrappedParts = wrapBracketedPipeList(kids, firstAvail, contAvail);
-                    foreach (idx, part; wrappedParts) {
-                        string row = (idx == 0 ? firstPrefix : contIndent) ~ "<color=dim>" ~ part ~ "</>";
-                        sb.put(framedRow(row, contentWidth, bx, enableColor));
-                    }
-                }
-            } else {
-                string line = head;
-                int pad = contentWidth - displayWidth(line);
-                if (pad > 32 && sub.summary.length) {
-                    string sum = truncateDisplay(sub.summary, 28);
-                    line ~= replicate(" ", pad - displayWidth(sum) - 2) ~ "<color=dim>" ~ sum ~ "</>";
-                }
-                sb.put(framedRow(line, contentWidth, bx, enableColor));
+                string indent = replicate(" ", 2 + nameCol + 2);
+                int avail = contentWidth - displayWidth(indent);
+                if (avail < 16) { indent = "    "; avail = contentWidth - 4; }
+                foreach (part; wrapBracketedPipeList(kids, avail, avail))
+                    sb.put(framedRow(indent ~ "<color=dim>" ~ part ~ "</>", contentWidth, bx, enableColor));
             }
         }
     }
@@ -543,16 +630,13 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
                 " Option Group: " ~ tierHeaders[tIdx] ~ " ",
                 contentWidth, bx, enableColor));
 
+            int[] flagWidths;
+            foreach (opt; tierOpts) flagWidths ~= displayWidth(opt.flags.join(", "));
+            int flagW = nameColumnWidth(flagWidths, contentWidth);
             foreach (opt; tierOpts) {
-                string flagCol = tierColors[tIdx];
-                string flagsStr = opt.flags.join(", ");
-                string line = "  <color=" ~ flagCol ~ ">" ~ flagsStr ~ "</>";
-                int pad = contentWidth - displayWidth(line);
-                if (pad > 25) {
-                    string desc = truncateDisplay(opt.description, 30);
-                    line ~= replicate(" ", pad - displayWidth(desc) - 2) ~ "<color=dim>" ~ desc ~ "</>";
-                }
-                sb.put(framedRow(line, contentWidth, bx, enableColor));
+                string flagsStyled = "<color=" ~ tierColors[tIdx] ~ ">" ~ opt.flags.join(", ") ~ "</>";
+                foreach (row; twoColumnRows(flagsStyled, opt.description, flagW, contentWidth))
+                    sb.put(framedRow(row, contentWidth, bx, enableColor));
             }
         }
     }
@@ -620,4 +704,56 @@ unittest {
     assert(box.canFind("[ensure|serve|"));
     assert(box.canFind("version]"));
     assert(!box.canFind("'?'"));
+}
+
+unittest {
+    // Long section summaries wrap in their own column; nothing is cut with "...".
+    auto cmd = new Command();
+    cmd.name = "tool";
+    auto rootSec = new Section();
+    rootSec.name = "tool";
+    auto a = new Section(); a.name = "start"; a.summary = "The commands to try first";
+    auto b = new Section(); b.name = "compatibility";
+    b.summary = "Shells where a spelling does not reach the program, and what to type instead";
+    rootSec.subsections = [a, b];
+    cmd.sections = rootSec.subsections;
+    string box = renderSectionBox(cmd, rootSec, [], "en", false);
+    assert(!box.canFind("..."), box);
+    assert(box.canFind("what to type instead"), box);
+    // Summaries start in the same column.
+    auto lines = box.split("\n");
+    ptrdiff_t colA = -1, colB = -1;
+    foreach (ln; lines) {
+        auto plain = stripStyles(ln);
+        if (plain.canFind("The commands")) colA = plain.indexOf("The commands");
+        if (plain.canFind("Shells where")) colB = plain.indexOf("Shells where");
+    }
+    assert(colA > 0 && colA == colB, box);
+}
+
+unittest {
+    // A long usage line wraps with a hanging indent inside the box.
+    auto cmd = new Command();
+    cmd.name = "rundock";
+    auto sec = new Section();
+    sec.name = "ensure";
+    sec.content = "rundock ensure [--project P] [--variant V] [--name N] [--branch B | --worktree PATH] [--create-branch] [--port auto|N] [--icon PATH] --as harness:chatId [-json] [-- <command>]";
+    string box = renderSectionBox(cmd, sec, ["ensure"], "en", false);
+    auto lines = box.split("\n");
+    int w = -1; int cont = 0;
+    foreach (ln; lines) {
+        if (!ln.length) continue;
+        if (w < 0) w = displayWidth(ln); else assert(displayWidth(ln) == w, ln);
+        auto plain = stripStyles(ln);
+        if (plain.canFind("     --as harness")) cont++;
+    }
+    assert(cont >= 1, box);
+}
+
+unittest {
+    assert(docsRepeatsRepo("https://github.com/FreeCLI/plush/blob/main/docs/LANG.adoc", "https://github.com/FreeCLI/plush"));
+    assert(docsRepeatsRepo("https://github.com/dlang-supplemental/dubx#readme", "https://github.com/dlang-supplemental/dubx"));
+    assert(docsRepeatsRepo("https://github.com/dlang-supplemental/dubx", ""));
+    assert(!docsRepeatsRepo("https://docs.freecli.org/plush/", "https://github.com/FreeCLI/plush"));
+    assert(!docsRepeatsRepo("https://freecli.github.io/prohelp/shell-help.html", "https://github.com/FreeCLI/prohelp"));
 }

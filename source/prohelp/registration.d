@@ -88,9 +88,8 @@ void warnIfHelpWrapperMissing(bool enableColor = true) {
     auto yellow = enableColor ? "\033[33m" : "";
 
     stderr.writeln();
-    stderr.writeln(yellow, bold, "prohelp:", reset, " This CLI supports the prohelp advanced help system. The `help` command is not detected.");
-    stderr.writeln(dim, "  Run `prohelp wrapper install` to enable `help <command>` in this shell.", reset);
-    stderr.writeln(dim, "  More: `prohelp help shell-help`  |  ", shellHelpDocsUrl, reset);
+    stderr.writeln(yellow, bold, "prohelp:", reset, " `help ", "<command>` is not set up in this shell.");
+    stderr.writeln(dim, "  Run `prohelp wrapper install`. More: ", shellHelpDocsUrl, reset);
 }
 
 string registrationBannerLine() {

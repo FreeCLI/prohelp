@@ -10,6 +10,7 @@ import std.string;
 import prohelp.config;
 import prohelp.console;
 import prohelp.nudge;
+import prohelp.renderer : docsRepeatsRepo;
 import prohelp.parser;
 
 enum FindingLevel { error, warning, info }
@@ -102,6 +103,10 @@ void checkCommand(ref CheckReport report, Command cmd) {
             add(report, FindingLevel.warning, "command",
                 "essential field `" ~ field ~ "` is empty (discovery / contact)");
     }
+
+    if (!looksEmpty(cmd.docsUrl) && docsRepeatsRepo(cmd.docsUrl, cmd.homepage))
+        add(report, FindingLevel.warning, "command",
+            "`docs` points at the repository, so help hides it; set it to a docs page (for example docs.freecli.org/<tool>/) or remove it");
 
     if (!cmd.sections.length)
         add(report, FindingLevel.warning, "command",

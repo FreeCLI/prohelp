@@ -6,6 +6,10 @@ This project maintains a structured release history with links to detailed relea
 
 ---
 
+## 2026-12-12
+
+0.4.1. [Readable section lists, wrapped commands, and real docs links](changelog-details/2026-12-12%20-%20sections-wrap-docs-0.4.1.md): section and option lists use two columns, with the summary wrapped in its own column instead of cut off with `...`; long usage lines and examples wrap inside the box with a hanging indent; a `docs` field that only repeats the repository address is hidden, and `prohelp check` warns about it; the missing-wrapper notice is two lines.
+
 ## 2026-12-11
 
 0.4.0. [Box wrapping, root content dedup, minimalist notice, and FreeCLI alignment](changelog-details/2026-12-11%20-%20layout-notice-freecli-0.4.0.md): inline subsection lists wrap inside the frame without overflowing; root help no longer repeats `description` under a second `Content` section; colon triggers (`?:i`, `?:de`), glued `?i` keys, and bare `?` / `--?` are removed (colon triggers exit `2` with `-help/...` hints); the missing-wrapper notice is condensed to three lines at the end of output.
