@@ -14,6 +14,9 @@ build/
 
 # Allow directory structures
 !*/
+
+# Version source (skill version-source)
+!VERSION
 !source/
 !source/prohelp/
 !site/

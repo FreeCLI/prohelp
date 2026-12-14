@@ -35,7 +35,8 @@
             ],
             "stringImportPaths": [
                 "embed",
-                "docs"
+                "docs",
+                "."
             ],
             "versions": [
                 "ProhelpExecutable"
@@ -51,7 +52,8 @@
             ],
             "stringImportPaths": [
                 "embed",
-                "docs"
+                "docs",
+                "."
             ],
             "versions": [
                 "ProhelpHelpBinary",

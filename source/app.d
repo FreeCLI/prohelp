@@ -14,6 +14,8 @@ import prohelp.wrapper;
 
 version (ProhelpExecutable) {
     private enum embeddedHelpSdl = import("help.sdl");
+    /// Version source: the root VERSION file (skill version-source).
+    private enum prohelpVersion = import("VERSION");
 }
 
 private bool isSchemaPath(string arg) {
@@ -50,7 +52,7 @@ private InterceptConfig parseCliConfig(ref string[] args) {
 
     if (!config.isConfigured) {
         version (ProhelpExecutable) {
-            config = InterceptConfig.fromContent(embeddedHelpSdl, "help.sdl");
+            config = InterceptConfig.fromContent(embeddedHelpSdl, "help.sdl").withVersion(prohelpVersion);
         } else {
             config = InterceptConfig.cwdDefault();
         }
