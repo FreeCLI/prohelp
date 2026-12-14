@@ -6,7 +6,7 @@ import std.conv : to;
 import std.array;
 import std.algorithm;
 import std.path;
-import sdlang;
+import prohelp.schemanode;
 import prohelp.content;
 import prohelp.docmodel;
 
@@ -149,30 +149,60 @@ int sectionLineBudget(int displayLevel) {
     return (displayLevel <= 1) ? 40 : 60;
 }
 
-// Main parser function that reads help.sdl from disk.
-public Command parseHelpSDL(string filename, bool warnBudgets = true) {
+/// Read a help schema from disk. The extension picks the syntax: `help.kdl`
+/// is KDL (preferred); `help.sdl` is SDL (deprecated, still read).
+public Command parseHelpSchema(string filename, bool warnBudgets = true) {
     import std.file : readText;
-    string base = "";
-    try {
-        base = dirName(absolutePath(filename));
-    } catch (Exception) {
-    }
-    return parseHelpSDLContent(readText(filename), filename, warnBudgets, base);
+    return parseHelpSchemaContent(readText(filename), filename, warnBudgets, schemaBaseDir(filename));
 }
 
-// Parse help.sdl content from memory (embedded or interpreter preview).
-// `contentBase` is the directory content-ref paths are relative to.
-// Embedded content leaves it empty, which resolves beside the executable
-// and then any compiled-in body. It does not use the working directory.
-public Command parseHelpSDLContent(string content, string sourceLabel, bool warnBudgets = true, string contentBase = "") {
-    Tag root;
-    try {
-        root = parseSource(content, sourceLabel);
-    } catch (Exception e) {
-        throw new Exception("prohelp schema parse error in '" ~ sourceLabel ~ "': " ~ e.msg);
-    }
+/// Parse schema text from memory (embedded or interpreter preview). `sourceLabel`
+/// picks the syntax the same way a path does: `.kdl` is KDL, anything else SDL.
+/// `contentBase` is the directory content-ref paths are relative to. Embedded
+/// content leaves it empty, which resolves beside the executable and then any
+/// compiled-in body. It does not use the working directory.
+public Command parseHelpSchemaContent(string content, string sourceLabel, bool warnBudgets = true, string contentBase = "") {
+    auto syntax = schemaSyntaxFor(sourceLabel);
+    auto nodes = parseSchemaNodes(content, sourceLabel);
+    return buildCommand(nodes, syntax, sourceLabel, warnBudgets, contentBase);
+}
 
-    auto cmd = parseHelpSDLRoot(root, sourceLabel, warnBudgets);
+/// Read `help.kdl` from disk as KDL, whatever its extension.
+public Command parseHelpKDL(string filename, bool warnBudgets = true) {
+    import std.file : readText;
+    return parseHelpKDLContent(readText(filename), filename, warnBudgets, schemaBaseDir(filename));
+}
+
+/// Parse KDL schema text from memory.
+public Command parseHelpKDLContent(string content, string sourceLabel, bool warnBudgets = true, string contentBase = "") {
+    return buildCommand(parseKdlNodes(content, sourceLabel), SchemaSyntax.kdl,
+        sourceLabel, warnBudgets, contentBase);
+}
+
+/// Read `help.sdl` from disk as SDL. SDL schemas are deprecated; new files are
+/// KDL (`prohelp migrate` converts).
+public Command parseHelpSDL(string filename, bool warnBudgets = true) {
+    import std.file : readText;
+    return parseHelpSDLContent(readText(filename), filename, warnBudgets, schemaBaseDir(filename));
+}
+
+/// Parse SDL schema text from memory, whatever the label says.
+public Command parseHelpSDLContent(string content, string sourceLabel, bool warnBudgets = true, string contentBase = "") {
+    return buildCommand(parseSdlNodes(content, sourceLabel), SchemaSyntax.sdl,
+        sourceLabel, warnBudgets, contentBase);
+}
+
+private string schemaBaseDir(string filename) {
+    try {
+        return dirName(absolutePath(filename));
+    } catch (Exception) {
+        return "";
+    }
+}
+
+private Command buildCommand(SchemaNode[] nodes, SchemaSyntax syntax, string sourceLabel,
+        bool warnBudgets, string contentBase) {
+    auto cmd = parseHelpRoot(nodes, syntax, sourceLabel, warnBudgets);
     if (contentBase.length)
         cmd.schemaDir = contentBase;
     else
@@ -245,40 +275,48 @@ unittest {
     assert(saw);
 }
 
-private Command parseHelpSDLRoot(Tag root, string sourceLabel, bool warnBudgets) {
-    Tag cmdTag = root.getTag("command");
+private Command parseHelpRoot(SchemaNode[] nodes, SchemaSyntax syntax, string sourceLabel, bool warnBudgets) {
+    SchemaNode cmdTag;
+    foreach (n; nodes)
+        if (n.name == "command") {
+            cmdTag = n;
+            break;
+        }
     if (cmdTag is null) {
-        throw new Exception("prohelp schema error: Root 'command' tag is missing in '" ~ sourceLabel ~ "'");
+        throw new Exception("prohelp schema error: Root 'command' node is missing in '" ~ sourceLabel ~ "'");
     }
 
-    if (cmdTag.values.length == 0 || cmdTag.values[0].peek!string() is null) {
-        throw new Exception("prohelp schema error: 'command' tag must have a name value (string) in '" ~ sourceLabel ~ "'");
+    if (!cmdTag.hasStr(0)) {
+        throw new Exception("prohelp schema error: 'command' node must have a name value (string) in '" ~ sourceLabel ~ "'");
     }
 
     auto cmd = new Command();
-    cmd.name = cmdTag.values[0].get!string();
+    cmd.name = cmdTag.str(0);
+    auto topicName = topicNodeName(syntax);
 
-    foreach (child; cmdTag.tags) {
+    foreach (child; cmdTag.children) {
         if (child.name == "summary") {
-            cmd.summary = child.values[0].get!string();
+            cmd.summary = child.str(0);
         } else if (child.name == "description") {
-            cmd.description = child.values[0].get!string();
+            cmd.description = child.str(0);
         } else if (child.name == "title" || child.name == "full-name" || child.name == "app-name") {
-            if (child.values.length) cmd.title = child.values[0].get!string();
+            if (child.hasStr(0)) cmd.title = child.str(0);
         } else if (child.name == "homepage" || child.name == "repo" || child.name == "repository") {
-            if (child.values.length) cmd.homepage = child.values[0].get!string();
+            if (child.hasStr(0)) cmd.homepage = child.str(0);
         } else if (child.name == "docs" || child.name == "docs-url" || child.name == "documentation") {
-            if (child.values.length) cmd.docsUrl = child.values[0].get!string();
+            if (child.hasStr(0)) cmd.docsUrl = child.str(0);
         } else if (child.name == "issues" || child.name == "issues-url") {
-            if (child.values.length) cmd.issuesUrl = child.values[0].get!string();
+            if (child.hasStr(0)) cmd.issuesUrl = child.str(0);
         } else if (child.name == "issues-ai" || child.name == "issues-ai-url" || child.name == "report") {
-            if (child.values.length) cmd.issuesAiUrl = child.values[0].get!string();
+            if (child.hasStr(0)) cmd.issuesAiUrl = child.str(0);
         } else if (child.name == "locale") {
             parseLocale(child, cmd);
-        } else if (child.name == "section") {
+        } else if (child.name == topicName) {
             auto sec = new Section();
-            parseSection(child, sec, 0, warnBudgets);
+            parseSection(child, sec, 0, warnBudgets, syntax, sourceLabel);
             cmd.sections ~= sec;
+        } else {
+            rejectWrongTopicName(child, syntax, sourceLabel);
         }
     }
 
@@ -296,66 +334,82 @@ private Command parseHelpSDLRoot(Tag root, string sourceLabel, bool warnBudgets)
     return cmd;
 }
 
-private void parseLocale(Tag locTag, Command cmd) {
-    if (locTag.values.length == 0 || locTag.values[0].peek!string() is null) return;
-    string lang = locTag.values[0].get!string().toLower();
-    
+/// KDL help names a topic `topic`. A `section` node in a KDL file is the old
+/// SDL spelling; say so instead of silently dropping the subtree.
+private void rejectWrongTopicName(const SchemaNode node, SchemaSyntax syntax, string sourceLabel) {
+    if (syntax == SchemaSyntax.kdl && node.name == "section") {
+        throw new Exception("prohelp schema error in '" ~ sourceLabel ~ "': KDL help names a topic 'topic', not 'section'"
+            ~ (node.hasStr(0) ? " (section \"" ~ node.str(0) ~ "\")" : "") ~ ".");
+    }
+}
+
+private void parseLocale(SchemaNode locTag, Command cmd) {
+    if (!locTag.hasStr(0)) return;
+    string lang = locTag.str(0).toLower();
+
     auto info = new LocaleInfo();
-    foreach (child; locTag.tags) {
+    foreach (child; locTag.children) {
         if (child.name == "summary") {
-            info.summary = child.values[0].get!string();
+            info.summary = child.str(0);
         } else if (child.name == "description") {
-            info.description = child.values[0].get!string();
+            info.description = child.str(0);
         }
     }
     cmd.locales[lang] = info;
 }
 
-private void parseSection(Tag secTag, Section sec, int level, bool warnBudgets) {
-    if (secTag.values.length == 0 || secTag.values[0].peek!string() is null) {
-        throw new Exception("prohelp schema error: 'section' tag must specify a string name.");
+private void parseSection(SchemaNode secTag, Section sec, int level, bool warnBudgets,
+        SchemaSyntax syntax, string sourceLabel) {
+    auto topicName = topicNodeName(syntax);
+    if (!secTag.hasStr(0)) {
+        throw new Exception("prohelp schema error: '" ~ topicName ~ "' node must specify a string name.");
     }
-    sec.name = secTag.values[0].get!string();
+    sec.name = secTag.str(0);
 
-    foreach (child; secTag.tags) {
+    foreach (child; secTag.children) {
         if (child.name == "summary") {
-            sec.summary = child.values[0].get!string();
+            sec.summary = child.str(0);
         } else if (child.name == "content") {
-            sec.content = child.values[0].get!string();
+            sec.content = child.str(0);
         } else if (child.name == "content-ref" || child.name == "content_ref" || child.name == "content-file") {
-            if (child.values.length) sec.contentRef = child.values[0].get!string();
-            foreach (sub; child.tags) {
-                if (sub.name == "format" && sub.values.length)
-                    sec.contentFormat = sub.values[0].get!string();
+            if (child.hasStr(0)) sec.contentRef = child.str(0);
+            foreach (p; child.props)
+                if (p.name == "format" && p.value.isString)
+                    sec.contentFormat = p.value.text;
+            foreach (sub; child.children) {
+                if (sub.name == "format" && sub.hasStr(0))
+                    sec.contentFormat = sub.str(0);
             }
         } else if (child.name == "content-format") {
-            if (child.values.length) sec.contentFormat = child.values[0].get!string();
+            if (child.hasStr(0)) sec.contentFormat = child.str(0);
         } else if (child.name == "inline") {
-            sec.inlineExpand = child.values[0].get!bool();
+            sec.inlineExpand = child.boolean(0);
         } else if (child.name == "kind") {
-            if (child.values.length && child.values[0].peek!string() !is null)
-                sec.kind = child.values[0].get!string().toLower();
+            if (child.hasStr(0))
+                sec.kind = child.str(0).toLower();
         } else if (child.name == "depends-on") {
             foreach (v; child.values)
-                if (v.peek!string() !is null)
-                    sec.dependsOn ~= v.get!string();
-        } else if (child.name == "section") {
+                if (v.isString)
+                    sec.dependsOn ~= v.text;
+        } else if (child.name == topicName) {
             auto sub = new Section();
-            parseSection(child, sub, level + 1, warnBudgets);
+            parseSection(child, sub, level + 1, warnBudgets, syntax, sourceLabel);
             sec.subsections ~= sub;
         } else if (child.name == "example") {
             sec.examples ~= parseExample(child);
         } else if (child.name == "option") {
             sec.options ~= parseOption(child, "medium");
         } else if (child.name == "dominance") {
-            if (child.values.length > 0 && child.values[0].peek!string() !is null) {
-                string dom = child.values[0].get!string();
-                foreach (optTag; child.tags) {
+            if (child.hasStr(0)) {
+                string dom = child.str(0);
+                foreach (optTag; child.children) {
                     if (optTag.name == "option") {
                         sec.options ~= parseOption(optTag, dom);
                     }
                 }
             }
+        } else {
+            rejectWrongTopicName(child, syntax, sourceLabel);
         }
     }
 
@@ -475,16 +529,13 @@ unittest {
     assert(cmd.sections[0].subsections[1].dependsOn == ["start-it"]);
 }
 
-private Example parseExample(Tag exTag) {
+private Example parseExample(SchemaNode exTag) {
     auto ex = new Example();
     if (exTag.values.length >= 2) {
-        if (exTag.values[0].peek!string() !is null)
-            ex.title = exTag.values[0].get!string();
-        if (exTag.values[1].peek!string() !is null)
-            ex.command = exTag.values[1].get!string();
+        ex.title = exTag.str(0);
+        ex.command = exTag.str(1);
     } else if (exTag.values.length == 1) {
-        if (exTag.values[0].peek!string() !is null)
-            ex.command = exTag.values[0].get!string();
+        ex.command = exTag.str(0);
     }
     return ex;
 }
@@ -528,23 +579,84 @@ unittest {
     assert(embedded.schemaDir != other);
 }
 
-private Option parseOption(Tag optTag, string dominance) {
+private Option parseOption(SchemaNode optTag, string dominance) {
     auto opt = new Option();
     opt.dominance = dominance;
 
     if (optTag.values.length > 1) {
-        for (size_t i = 0; i < optTag.values.length - 1; i++) {
-            if (optTag.values[i].peek!string() !is null) {
-                opt.flags ~= optTag.values[i].get!string();
-            }
-        }
-        if (optTag.values[$ - 1].peek!string() !is null) {
-            opt.description = optTag.values[$ - 1].get!string();
-        }
+        foreach (v; optTag.values[0 .. $ - 1])
+            if (v.isString)
+                opt.flags ~= v.text;
+        opt.description = optTag.str(optTag.values.length - 1);
     } else if (optTag.values.length == 1) {
-        if (optTag.values[0].peek!string() !is null) {
-            opt.description = optTag.values[0].get!string();
-        }
+        opt.description = optTag.str(0);
     }
     return opt;
+}
+
+unittest {
+    // The same help in KDL (topic) and SDL (section) builds the same model.
+    enum sdl = q"SDL
+command "t" {
+    summary "s"
+    section "commands" {
+        summary "c"
+        section "stop" {
+            summary "x"
+            depends-on "start-it"
+        }
+        section "start-it" {
+            summary "y"
+            inline true
+            example "Try" "t start-it"
+            dominance "high" {
+                option "-f" "--force" "Force it"
+            }
+            content-ref "body.adoc" {
+                format "asciidoc"
+            }
+        }
+    }
+}
+SDL";
+    enum kdlText = q"KDL
+command "t" {
+    summary "s"
+    topic "commands" {
+        summary "c"
+        topic "stop" {
+            summary "x"
+            depends-on "start-it"
+        }
+        topic "start-it" {
+            summary "y"
+            inline #true
+            example "Try" "t start-it"
+            dominance "high" {
+                option "-f" "--force" "Force it"
+            }
+            content-ref "body.adoc" format="asciidoc"
+        }
+    }
+}
+KDL";
+    auto a = parseHelpSchemaContent(sdl, "help.sdl", false);
+    auto b = parseHelpSchemaContent(kdlText, "help.kdl", false);
+    foreach (cmd; [a, b]) {
+        assert(cmd.sections.length == 1);
+        auto kids = cmd.sections[0].subsections;
+        assert(kids.map!(s => s.name).array == ["start-it", "stop"]);
+        assert(kids[0].inlineExpand);
+        assert(kids[0].examples[0].command == "t start-it");
+        assert(kids[0].options[0].flags == ["-f", "--force"]);
+        assert(kids[0].options[0].dominance == "high");
+        assert(kids[0].contentFormat == "asciidoc");
+    }
+    // SDL content with a KDL label is still read as SDL by the SDL entry point.
+    assert(parseHelpSDLContent(sdl, "memory", false).sections.length == 1);
+    // A KDL file that still says "section" is an error, not a silent drop.
+    bool threw;
+    try parseHelpSchemaContent("command \"t\" {\n    section \"a\" {\n        summary \"s\"\n    }\n}\n", "help.kdl", false);
+    catch (Exception e) threw = e.msg.canFind("'topic', not 'section'");
+    assert(threw);
 }

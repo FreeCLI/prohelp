@@ -1,12 +1,13 @@
 module prohelp.jsonhelp;
 
-import std.algorithm : canFind;
+import std.algorithm : canFind, count;
 import std.array;
 import std.string;
 import prohelp.parser;
 
 /**
- * JSON help (CH-23). Field names are part of the interface.
+ * JSON help (CH-23). Field names are part of the interface. Child entries are
+ * under `topics`; `sections` is a deprecated copy of the same tree.
  * CH-25 option levels, operands, and children are not emitted yet
  * (provisional). Options are name plus summary only.
  */
@@ -39,13 +40,17 @@ string renderHelpJson(Command cmd, string[] path, string localeCode) {
     putField(buf, "docs", cmd.docsUrl, false);
     putField(buf, "issues", cmd.issuesUrl, false);
     putField(buf, "locale", localeCode.length ? localeCode : "en", false);
+    // `topics` is the field name. `sections` repeats the same tree with the old
+    // field name for consumers written before 0.7.0; it is deprecated.
+    buf.put(",\"topics\":");
+    putSections(buf, sections, "topics");
     buf.put(",\"sections\":");
-    putSections(buf, sections);
+    putSections(buf, sections, "sections");
     buf.put("}");
     return buf.data;
 }
 
-private void putSections(ref Appender!string buf, Section[] sections) {
+private void putSections(ref Appender!string buf, Section[] sections, string childKey) {
     buf.put("[");
     bool first = true;
     foreach (sec; sections) {
@@ -60,8 +65,10 @@ private void putSections(ref Appender!string buf, Section[] sections) {
         putField(buf, "body", sec.content, false);
         buf.put(",\"options\":");
         putOptions(buf, sec.options);
-        buf.put(",\"sections\":");
-        putSections(buf, sec.subsections);
+        buf.put(",\"");
+        buf.put(childKey);
+        buf.put("\":");
+        putSections(buf, sec.subsections, childKey);
         buf.put("}");
     }
     buf.put("]");
@@ -132,6 +139,16 @@ unittest {
     assert(json.canFind("\"docs\":\"https://example.test/docs\""));
     assert(json.canFind("line \\\"one\\\""));
     assert(json.canFind("\"name\":\"commit\""));
+    assert(json.canFind("\"topics\":[{\"name\":\"commit\""));
+    assert(json.canFind("\"sections\":[{\"name\":\"commit\""));
+    auto sub = new Section();
+    sub.name = "amend";
+    sec.subsections ~= sub;
+    json = renderHelpJson(cmd, [], "en");
+    // Each tree uses one field name all the way down.
+    assert(json.canFind("\"topics\":[{\"name\":\"amend\""));
+    assert(json.canFind("\"sections\":[{\"name\":\"amend\""));
+    assert(json.count("\"name\":\"amend\"") == 2);
     auto one = renderHelpJson(cmd, ["commit"], "de");
     assert(one.canFind("\"locale\":\"de\""));
     assert(one.canFind("\"name\":\"commit\""));

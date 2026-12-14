@@ -95,13 +95,13 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
         if (config.isConfigured) {
             cmd = loadCommand(config);
         } else {
-            string schemaPath = "help.sdl";
+            string schemaPath = defaultNodeSchemaName(".");
             if (!exists(schemaPath)) {
-                stderr.writeln("error: help document 'help.sdl' was not found");
+                stderr.writeln("error: help document 'help.kdl' was not found");
                 stderr.writeln(seeLine(invocationName(args)));
                 return InterceptResult(InterceptKind.usageError);
             }
-            cmd = parseHelpSDL(schemaPath);
+            cmd = parseHelpSchema(schemaPath);
         }
     } catch (Exception e) {
         stderr.writeln(e.msg);
@@ -114,8 +114,8 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
     ensureCompatibilityTopic(cmd);
 
     string schemaLabel = config.isConfigured
-        ? (config.schemaLabel.length > 0 ? config.schemaLabel : "help.sdl")
-        : "help.sdl";
+        ? (config.schemaLabel.length > 0 ? config.schemaLabel : "help.kdl")
+        : "help.kdl";
     warnMissingCommandMetadata(cmd, schemaLabel, isStdoutTTY());
 
     if (cls.listLocales) {

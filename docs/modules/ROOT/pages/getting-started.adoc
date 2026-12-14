@@ -47,7 +47,7 @@ prohelp check
 prohelp check --strict
 ----
 
-`init` writes a shaped `help.sdl` before any questions. `fill` is the questionnaire (`init --fill` runs both). `check` reports empty fields; `--strict` fails the process so CI can block a ship.
+`init` writes a shaped `help.kdl` before any questions. `prohelp migrate` converts an existing `help.sdl`. `fill` is the questionnaire (`init --fill` runs both). `check` reports empty fields; `--strict` fails the process so CI can block a ship.
 
 Other GitHub repos can invoke the reusable workflow (they still have to add the job — Prohelp cannot reach into someone else's pipeline):
 
@@ -57,6 +57,5 @@ jobs:
   prohelp:
     uses: FreeCLI/prohelp/.github/workflows/check-schema.yml@main
     with:
-      schema-path: help.sdl
-      strict: true
+      strict: true   # schema-path defaults to help.kdl, then help.sdl
 ----

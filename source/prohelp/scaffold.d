@@ -11,6 +11,7 @@ import prohelp.check;
 import prohelp.config;
 import prohelp.parser;
 import prohelp.renderer : isStdinTTY;
+import prohelp.schemanode;
 
 private string sdlQuote(string s) {
     auto escaped = s.replace(`\`, `\\`).replace(`"`, `\"`)
@@ -101,6 +102,21 @@ private void emitSection(ref Appender!string sb, Section sec, int depth) {
         sb.put(inner);
         sb.put("inline true\n");
     }
+    if (sec.kind.length) {
+        sb.put(inner);
+        sb.put("kind ");
+        sb.put(sdlQuote(sec.kind));
+        sb.put("\n");
+    }
+    if (sec.dependsOn.length) {
+        sb.put(inner);
+        sb.put("depends-on");
+        foreach (d; sec.dependsOn) {
+            sb.put(" ");
+            sb.put(sdlQuote(d));
+        }
+        sb.put("\n");
+    }
     foreach (ex; sec.examples) {
         sb.put(inner);
         sb.put("example ");
@@ -148,6 +164,90 @@ private void emitOption(ref Appender!string sb, string pad, Option opt) {
     sb.put(" ");
     sb.put(sdlQuote(opt.description));
     sb.put("\n");
+}
+
+/// The help model as KDL nodes (`topic` for topics), for `emitHelpKdl`.
+SchemaNode[] commandToKdlNodes(Command cmd) {
+    SchemaNode leaf(string name, string[] values...) {
+        auto n = new SchemaNode(name);
+        foreach (v; values)
+            n.values ~= SchemaValue.str(v);
+        return n;
+    }
+
+    SchemaNode topic(Section sec) {
+        auto n = leaf("topic", sec.name);
+        n.children ~= leaf("summary", sec.summary);
+        if (sec.content.length)
+            n.children ~= leaf("content", sec.content);
+        if (sec.contentRef.length) {
+            auto r = leaf("content-ref", sec.contentRef);
+            if (sec.contentFormat.length)
+                r.props ~= SchemaProp("format", SchemaValue.str(sec.contentFormat));
+            n.children ~= r;
+        } else if (sec.contentFormat.length) {
+            n.children ~= leaf("content-format", sec.contentFormat);
+        }
+        if (sec.inlineExpand) {
+            auto i = new SchemaNode("inline");
+            i.values ~= SchemaValue.boolean(true);
+            n.children ~= i;
+        }
+        if (sec.kind.length)
+            n.children ~= leaf("kind", sec.kind);
+        if (sec.dependsOn.length)
+            n.children ~= leaf("depends-on", sec.dependsOn);
+        foreach (ex; sec.examples)
+            n.children ~= leaf("example", ex.title, ex.command);
+        foreach (tier; ["high", "medium", "low"]) {
+            auto opts = sec.options.filter!(o => o.dominance == tier).array;
+            if (!opts.length) continue;
+            SchemaNode[] optNodes;
+            foreach (opt; opts)
+                optNodes ~= leaf("option", opt.flags ~ opt.description);
+            if (tier == "medium" && opts.length == sec.options.length) {
+                n.children ~= optNodes;
+            } else {
+                auto d = leaf("dominance", tier);
+                d.children = optNodes;
+                n.children ~= d;
+            }
+        }
+        foreach (sub; sec.subsections)
+            n.children ~= topic(sub);
+        return n;
+    }
+
+    auto root = leaf("command", cmd.name.length ? cmd.name : "myapp");
+    root.children ~= leaf("title", cmd.title.length ? cmd.title : cmd.name);
+    root.children ~= leaf("summary", cmd.summary);
+    root.children ~= leaf("description", cmd.description);
+    root.children ~= leaf("homepage", cmd.homepage);
+    root.children ~= leaf("docs", cmd.docsUrl);
+    root.children ~= leaf("issues", cmd.issuesUrl);
+    if (cmd.issuesAiUrl.length)
+        root.children ~= leaf("issues-ai", cmd.issuesAiUrl);
+    auto langs = cmd.locales.keys.array;
+    langs.sort();
+    foreach (lang; langs) {
+        auto loc = leaf("locale", lang);
+        loc.children ~= leaf("summary", cmd.locales[lang].summary);
+        loc.children ~= leaf("description", cmd.locales[lang].description);
+        root.children ~= loc;
+    }
+    foreach (sec; cmd.sections)
+        root.children ~= topic(sec);
+    return [root];
+}
+
+/// Write the help model as a KDL help schema (`help.kdl`).
+string emitHelpKdl(Command cmd) {
+    return writeKdl(commandToKdlNodes(cmd));
+}
+
+/// Write the help model in the syntax `path` names (`.kdl` or `.sdl`).
+string emitHelpSchema(Command cmd, string path) {
+    return isKdlSchemaPath(path) ? emitHelpKdl(cmd) : emitHelpSdl(cmd);
 }
 
 Command starterCommand(string name) {
@@ -202,8 +302,8 @@ int runInitCommand(string[] args) {
         }
         if (arg == "--help" || arg == "-h" || arg == "?") {
             writeln("Usage: prohelp init [path] [--name NAME] [--force] [--fill]");
-            writeln("  Writes a blank-but-shaped help.sdl, then optionally runs `prohelp fill`.");
-            writeln("  Default path: ./help.sdl");
+            writeln("  Writes a blank-but-shaped help.kdl, then optionally runs `prohelp fill`.");
+            writeln("  Default path: ./help.kdl (a path ending in .sdl writes deprecated SDL)");
             return 0;
         }
         if (arg.startsWith("-")) {
@@ -217,9 +317,11 @@ int runInitCommand(string[] args) {
         path = arg;
     }
 
-    if (!path.length) path = "help.sdl";
+    if (!path.length) path = "help.kdl";
     if (exists(path) && isDir(path))
-        path = buildPath(path, "help.sdl");
+        path = buildPath(path, "help.kdl");
+    if (isSdlSchemaPath(path))
+        stderr.writeln(sdlDeprecationLine(path));
     if (!name.length)
         name = baseName(stripExtension(path)) == "help"
             ? baseName(getcwd())
@@ -237,7 +339,7 @@ int runInitCommand(string[] args) {
     if (dir.length && dir != "." && !exists(dir))
         mkdirRecurse(dir);
 
-    auto text = emitHelpSdl(starterCommand(name));
+    auto text = emitHelpSchema(starterCommand(name), path);
     std.file.write(path, text);
     writeln("Wrote ", path);
     writeln("Next:");
@@ -366,14 +468,16 @@ int runFillCommand(string[] args) {
         stderr.writeln("prohelp fill: '", path, "' not found. Run: prohelp init ", path);
         return 2;
     }
-    if (!isSdlSchemaPath(path)) {
-        stderr.writeln("prohelp fill: questionnaire writes SDL. Convert ", path, " or init a help.sdl.");
+    if (!isNodeSchemaPath(path)) {
+        stderr.writeln("prohelp fill: questionnaire writes KDL. Convert ", path, " or init a help.kdl.");
         return 2;
     }
+    if (isSdlSchemaPath(path))
+        stderr.writeln(sdlDeprecationLine(path));
 
     Command cmd;
     try {
-        cmd = parseHelpSDL(path, false);
+        cmd = parseHelpSchema(path, false);
     } catch (Exception e) {
         stderr.writeln(e.msg);
         return 1;
@@ -401,7 +505,7 @@ int runFillCommand(string[] args) {
     if (wantPrompt)
         fillInteractive(cmd);
 
-    std.file.write(path, emitHelpSdl(cmd));
+    std.file.write(path, emitHelpSchema(cmd, path));
     writeln("Updated ", path);
     writeln("Check it:  prohelp check ", path);
     writeln("Preview:   prohelp ", path, " ?");
@@ -416,4 +520,40 @@ unittest {
     assert(round.name == "demo");
     assert(round.sections.length == 1);
     assert(round.sections[0].examples.length == 1);
+}
+
+unittest {
+    // KDL round trip keeps the fields the SDL emitter used to drop.
+    auto cmd = starterCommand("demo");
+    auto cmds = new Section();
+    cmds.name = "commands";
+    cmds.summary = "What it does";
+    auto a = new Section();
+    a.name = "show";
+    a.summary = "Show one";
+    a.dependsOn = ["list"];
+    a.content = "demo show NAME\n\nPrints NAME.";
+    auto b = new Section();
+    b.name = "list";
+    b.summary = "List all";
+    b.kind = "commands";
+    b.inlineExpand = true;
+    auto o = new Option();
+    o.flags = ["-a", "--all"];
+    o.description = "Everything";
+    o.dominance = "high";
+    b.options ~= o;
+    cmds.subsections = [a, b];
+    cmd.sections ~= cmds;
+    auto text = emitHelpKdl(cmd);
+    assert(text.canFind("topic \"commands\""), text);
+    auto round = parseHelpSchemaContent(text, "help.kdl", false);
+    auto kids = round.sections[1].subsections;
+    assert(kids[0].name == "list" && kids[1].name == "show", text);
+    assert(kids[1].dependsOn == ["list"]);
+    assert(kids[1].content == "demo show NAME\n\nPrints NAME.");
+    assert(kids[0].kind == "commands" && kids[0].inlineExpand);
+    assert(kids[0].options[0].flags == ["-a", "--all"] && kids[0].options[0].dominance == "high");
+    auto sdlRound = parseHelpSDLContent(emitHelpSdl(round), "memory", false);
+    assert(sdlRound.sections[1].subsections[1].dependsOn == ["list"]);
 }

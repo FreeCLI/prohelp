@@ -6,7 +6,7 @@
 #     prohelp:
 #       uses: FreeCLI/prohelp/.github/workflows/check-schema.yml@main
 #       with:
-#         schema-path: help.sdl
+#         schema-path: help.kdl   # optional; empty picks help.kdl, then help.sdl
 #         strict: true
 #
 name: Check help schema
@@ -15,9 +15,9 @@ on:
   workflow_call:
     inputs:
       schema-path:
-        description: Schema file relative to the caller repository root
+        description: Schema file relative to the caller repository root (empty picks help.kdl, then help.sdl)
         type: string
-        default: help.sdl
+        default: ''
       extra-paths:
         description: Optional extra schema paths, one per line
         type: string
@@ -37,9 +37,9 @@ on:
   workflow_dispatch:
     inputs:
       schema-path:
-        description: Schema file relative to this repository
+        description: Schema file relative to this repository (empty picks help.kdl, then help.sdl)
         type: string
-        default: help.sdl
+        default: ''
       extra-paths:
         description: Optional extra schema paths, one per line
         type: string
@@ -85,7 +85,11 @@ jobs:
             FLAGS+=(--strict)
           fi
           status=0
-          "$BIN" check "$SCHEMA_PATH" "${FLAGS[@]}" || status=$?
+          if [ -n "$SCHEMA_PATH" ]; then
+            "$BIN" check "$SCHEMA_PATH" "${FLAGS[@]}" || status=$?
+          else
+            "$BIN" check "${FLAGS[@]}" || status=$?
+          fi
           if [ -n "$EXTRA_PATHS" ]; then
             while IFS= read -r extra; do
               extra="${extra//$'\r'/}"

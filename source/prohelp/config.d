@@ -33,6 +33,10 @@ public struct InterceptConfig {
         return config;
     }
 
+    /// `label` names the syntax: `help.kdl` (KDL), `help.sdl` (SDL, deprecated),
+    /// or a document name (`help.md`, `help.adoc`, `help.cmk`). The default stays
+    /// `help.sdl` so programs that embed SDL without a label keep working; pass
+    /// `"help.kdl"` with KDL content.
     static InterceptConfig fromContent(string content, string label = "help.sdl") {
         InterceptConfig config;
         config.schemaContent = content;
@@ -40,16 +44,29 @@ public struct InterceptConfig {
         return config;
     }
 
-    /// Host-application default: `help.sdl` in the working directory.
+    /// Host-application default: `help.kdl` in the working directory, else the
+    /// deprecated `help.sdl`.
     static InterceptConfig cwdDefault() {
-        return fromFile("help.sdl");
+        return fromFile(defaultNodeSchemaName("."));
     }
 }
 
-/// True when path looks like a prohelp schema (SDL or document formats).
+/// `help.kdl` when it exists in `dir`, else `help.sdl` when that exists, else
+/// `help.kdl` (the name new schemas use).
+string defaultNodeSchemaName(string dir) {
+    import std.file : exists, isFile;
+    foreach (name; ["help.kdl", "help.sdl"]) {
+        auto p = dir == "." ? name : buildPath(dir, name);
+        if (exists(p) && isFile(p)) return p;
+    }
+    return dir == "." ? "help.kdl" : buildPath(dir, "help.kdl");
+}
+
+/// True when path looks like a prohelp schema (KDL, SDL, or document formats).
 bool isHelpSchemaPath(string path) {
     auto lower = path.toLower();
-    return lower.endsWith(".sdl")
+    return lower.endsWith(".kdl")
+        || lower.endsWith(".sdl")
         || lower.endsWith(".md")
         || lower.endsWith(".markdown")
         || lower.endsWith(".adoc")
@@ -61,16 +78,33 @@ bool isSdlSchemaPath(string path) {
     return path.toLower().endsWith(".sdl");
 }
 
+bool isKdlSchemaPath(string path) {
+    return path.toLower().endsWith(".kdl");
+}
+
+/// True for the node schemas (`help.kdl` or `help.sdl`), as opposed to documents.
+bool isNodeSchemaPath(string path) {
+    return isKdlSchemaPath(path) || isSdlSchemaPath(path);
+}
+
+/// One line for authoring tools (check, fill, migrate) when a schema is SDL.
+/// Programs that only show help never print it: their users cannot act on it.
+string sdlDeprecationLine(string path) {
+    auto kdlPath = path.length > 4 ? path[0 .. $ - 4] ~ ".kdl" : "help.kdl";
+    return "prohelp: " ~ path ~ " is SDL, which is deprecated; run 'prohelp migrate " ~ path
+        ~ "' to write " ~ kdlPath ~ " (SDL still loads).";
+}
+
 public Command loadCommand(const InterceptConfig config) {
     if (config.schemaContent.length > 0) {
-        if (isSdlSchemaPath(config.schemaLabel) || config.schemaLabel == "help.sdl"
-                || config.schemaLabel.startsWith("embedded")) {
+        if (isKdlSchemaPath(config.schemaLabel))
+            return parseHelpKDLContent(config.schemaContent, config.schemaLabel);
+        if (isSdlSchemaPath(config.schemaLabel) || config.schemaLabel.startsWith("embedded"))
             return parseHelpSDLContent(config.schemaContent, config.schemaLabel);
-        }
         return parseHelpDocumentContent(config.schemaContent, config.schemaLabel);
     }
 
-    string path = config.schemaPath.length > 0 ? config.schemaPath : "help.sdl";
-    if (isSdlSchemaPath(path)) return parseHelpSDL(path);
+    string path = config.schemaPath.length > 0 ? config.schemaPath : defaultNodeSchemaName(".");
+    if (isNodeSchemaPath(path)) return parseHelpSchema(path);
     return parseHelpDocument(path);
 }

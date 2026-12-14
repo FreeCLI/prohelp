@@ -6,6 +6,10 @@ This project maintains a structured release history with links to detailed relea
 
 ---
 
+## 2026-12-14
+
+0.7.0 (unreleased). [KDL help schemas](changelog-details/2026-12-14%20-%20kdl-help-0.7.0.md): prohelp reads `help.kdl` (KDL 2, through the `kdl` package from dlang-supplemental/kdl-d), and a topic is a `topic` node. `help.kdl` is preferred wherever prohelp looks for a schema; `help.sdl` still loads with `section` and is deprecated. New `prohelp migrate` converts SDL to KDL and proves the result loads as the same help before writing. `prohelp init` writes KDL; `prohelp fill` edits KDL or SDL and now keeps `kind` and `depends-on`. `check`, `fill`, and `init` print one deprecation line on stderr for an SDL file; programs showing help never do. `-help/json` lists children under `topics`, with `sections` kept as a deprecated copy. The reusable `check-schema.yml` picks `help.kdl`, then `help.sdl`, when `schema-path` is empty.
+
 ## 2026-12-13
 
 0.6.0 (unreleased). [Topics, Commands, an unboxed footer, and the program version](changelog-details/2026-12-13%20-%20topics-commands-footer-0.6.0.md): the list of child entries is labeled *Topics*, and the children of the `commands` topic (or a topic with `kind "commands"`) are labeled *Commands*, with a path-aware `help <topic> <command>` hint. `depends-on` puts siblings in conceptual order. A blank line follows the page lead. The boxed *Info* zone is gone: the locale (with a globe), the interactive-help hint, and a plain sentence about passing a file named `help` print as grey text under the box, beside the wrapper notice. `InterceptConfig.withVersion` shows the consuming program's version on the root page and in `-help/json`. `prohelp check` warns about a `start` topic and `depends-on` problems. Emoji and wide characters count as two columns. The `prohelp` command shows its own version from a new root `VERSION` file, and the release workflow fails when the tag does not match it.

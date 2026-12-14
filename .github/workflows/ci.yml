@@ -47,6 +47,7 @@ jobs:
           "$BIN" check --help
           "$BIN" init --help
           "$BIN" fill --help
+          "$BIN" migrate --help
 
       - name: Check schemas
         shell: bash
@@ -55,9 +56,9 @@ jobs:
           "$BIN" check help.sdl --strict
           "$BIN" check examples/tar.sdl --strict
           tmp=$(mktemp -d)
-          "$BIN" init "$tmp/help.sdl" --name smoke
-          "$BIN" check "$tmp/help.sdl"
-          if "$BIN" check "$tmp/help.sdl" --strict; then
+          "$BIN" init "$tmp/help.kdl" --name smoke
+          "$BIN" check "$tmp/help.kdl"
+          if "$BIN" check "$tmp/help.kdl" --strict; then
             echo "expected init template to fail --strict" >&2
             exit 1
           fi
@@ -65,13 +66,16 @@ jobs:
             echo "expected incomplete.sdl to fail --strict" >&2
             exit 1
           fi
-          "$BIN" fill "$tmp/help.sdl" --no-prompt \
+          "$BIN" fill "$tmp/help.kdl" --no-prompt \
             --set summary="Smoke test" \
             --set description="Init/fill/check smoke" \
             --set homepage="https://example.com" \
             --set docs="https://example.com/docs" \
             --set issues="https://example.com/issues"
-          "$BIN" check "$tmp/help.sdl" --strict
+          "$BIN" check "$tmp/help.kdl" --strict
+          # SDL still loads; migrate writes KDL that checks the same.
+          "$BIN" migrate examples/tar.sdl --output "$tmp/tar.kdl"
+          "$BIN" check "$tmp/tar.kdl" --strict
 
       - name: Smoke help
         shell: bash

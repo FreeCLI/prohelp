@@ -64,11 +64,11 @@ private bool commandOnPath(string cmd) {
     }
 }
 
-/// Adjacent schema: help.sdl preferred, then document formats; also parent dir.
+/// Adjacent schema: help.kdl preferred, then help.sdl, then document formats; also parent dir.
 string findAdjacentHelpSchema(string binaryPath) {
     string dir = dirName(binaryPath);
     string[] names = [
-        "help.sdl", "help.md", "help.markdown", "help.adoc", "help.asciidoc", "help.cmk"
+        "help.kdl", "help.sdl", "help.md", "help.markdown", "help.adoc", "help.asciidoc", "help.cmk"
     ];
     foreach (base; [dir, buildPath(dir, "..")]) {
         foreach (name; names) {
@@ -77,7 +77,7 @@ string findAdjacentHelpSchema(string binaryPath) {
         }
         // <cmd>.help.md next to binary (optional authoring style)
         auto stem = baseName(stripExtension(binaryPath));
-        foreach (ext; [".help.sdl", ".help.md", ".help.adoc", ".help.cmk"]) {
+        foreach (ext; [".help.kdl", ".help.sdl", ".help.md", ".help.adoc", ".help.cmk"]) {
             auto c = buildPath(base, stem ~ ext);
             if (exists(c) && isFile(c)) return c;
         }

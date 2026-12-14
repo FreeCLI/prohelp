@@ -5,6 +5,7 @@ import std.algorithm;
 import std.string;
 import std.stdio;
 import prohelp.check;
+import prohelp.migrate;
 import prohelp.config;
 import prohelp.dispatch;
 import prohelp.intercept : interceptHelp, isHelpInvocation, InterceptKind;
@@ -86,6 +87,11 @@ void main(string[] argv) {
         exit(cast(ubyte) runFillCommand(tail[1 .. $]));
     }
 
+    if (tail.length && tail[0] == "migrate") {
+        import core.stdc.stdlib : exit;
+        exit(cast(ubyte) runMigrateCommand(tail[1 .. $]));
+    }
+
     if (tail.length && tail[0] == "check") {
         import core.stdc.stdlib : exit;
         exit(cast(ubyte) runCheckCommand(tail[1 .. $]));
@@ -111,11 +117,12 @@ void main(string[] argv) {
         stderr.writeln("prohelp error: Unrecognized arguments.");
         stderr.writeln("Run 'prohelp -help' for built-in help, or:");
         stderr.writeln("  prohelp init [--name myapp] [--fill]");
-        stderr.writeln("  prohelp fill [help.sdl]");
-        stderr.writeln("  prohelp check [help.sdl] [--strict]");
+        stderr.writeln("  prohelp fill [help.kdl]");
+        stderr.writeln("  prohelp check [help.kdl] [--strict]");
+        stderr.writeln("  prohelp migrate [help.sdl] [--output help.kdl] [--force]");
         stderr.writeln("  prohelp wrapper install");
         stderr.writeln("  prohelp --as-help <command>");
-        stderr.writeln("  prohelp path/to/help.sdl -help");
+        stderr.writeln("  prohelp path/to/help.kdl -help");
         stderr.writeln("  prohelp path/to/help.md -help");
         return;
     }

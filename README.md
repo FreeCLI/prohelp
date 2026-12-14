@@ -64,11 +64,12 @@ prohelp -f myapp/help.sdl -lang de -help/interact
 ### Author a schema
 
 ```powershell
-prohelp init --name myapp          # writes help.sdl immediately
+prohelp init --name myapp          # writes help.kdl immediately
 prohelp fill                       # questionnaire (or init --fill)
 prohelp check                      # report empty / weak fields
 prohelp check --strict             # fail for CI
-prohelp help.sdl -help
+prohelp migrate help.sdl          # convert a deprecated SDL schema to help.kdl
+prohelp help.kdl -help
 ```
 
 Downstream repos opt into the ship gate:
@@ -78,8 +79,7 @@ jobs:
   prohelp:
     uses: FreeCLI/prohelp/.github/workflows/check-schema.yml@main
     with:
-      schema-path: help.sdl
-      strict: true
+      strict: true   # schema-path defaults to help.kdl, then help.sdl
 ```
 
 ### Shell `help` wrapper (recommended)
@@ -111,7 +111,7 @@ void main(string[] args) {
 * **Hierarchical Globbing (`*`)**: Subtree glob extraction for targeted documentation chunks.
 * **Multilingual Localization**: OS locale, then English. `-lang de` selects a language.
 * **Sliding-scale Line Budgets**: Enforces strict screen boundaries during development.
-* **Authoring loop**: `prohelp init` writes a shaped `help.sdl`; `prohelp fill` is the questionnaire; `prohelp check --strict` is the CI ship gate (reusable workflow included).
+* **Authoring loop**: `prohelp init` writes a shaped `help.kdl` (KDL 2; `help.sdl` still loads and `prohelp migrate` converts it); `prohelp fill` is the questionnaire; `prohelp check --strict` is the CI ship gate (reusable workflow included).
 
 See [Changelog](CHANGELOG.md).
 

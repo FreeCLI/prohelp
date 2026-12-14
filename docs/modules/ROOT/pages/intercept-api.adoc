@@ -19,11 +19,11 @@ int main(string[] args) {
 
 == Program version
 
-Help shows the consuming program's version near the top of the root page (`Version: 1.2.0`) and in `-help/json` as `version`. Pass it from the project's version source at build time; do not write it in `help.sdl` or as a string literal:
+Help shows the consuming program's version near the top of the root page (`Version: 1.2.0`) and in `-help/json` as `version`. Pass it from the project's version source at build time; do not write it in `help.kdl` or as a string literal:
 
 [source,d]
 ----
-auto cfg = InterceptConfig.fromContent(import("help.sdl"), "help.sdl")
+auto cfg = InterceptConfig.fromContent(import("help.kdl"), "help.kdl")
     .withVersion(import("VERSION"));
 auto help = interceptHelp(args, cfg);
 ----

@@ -1,17 +1,17 @@
 = Authoring schemas
-:description: Write progressive help as help.sdl or as Markdown/AsciiDoc/CentrMark with frontmatter.
+:description: Write progressive help as help.kdl (KDL) or as Markdown/AsciiDoc/CentrMark with frontmatter. help.sdl still loads and is deprecated.
 
 Prohelp accepts several schema forms. The in-memory model is always the same `Command` tree; only the on-disk authoring format changes.
 
-== SDL (`help.sdl`)
+== KDL (`help.kdl`)
 
-Canonical structured schema. Nested `section` tags, `option` entries, locales, and `content-ref` for shared body files.
+The structured schema is a https://kdl.dev/[KDL 2] document named `help.kdl`. Nested `topic` nodes, `option` entries, locales, and `content-ref` for shared body files.
 
 === Topics, commands, and sections
 
-Help is a directory of *topics*. Each `section` tag in the schema is one topic, and a nested `section` is a subtopic. Readers open one with `myapp help <topic> <subtopic>`.
+Help is a directory of *topics*. Each `topic` node in the schema is one topic, and a nested `topic` is a subtopic. Readers open one with `myapp help <topic> <subtopic>`.
 
-A *section* is a labeled zone of a rendered page: the grey label on a divider, such as *Content*, *Examples*, *Topics*, *Commands*, or an option group. The SDL tag keeps the name `section` for compatibility.
+A *section* is a labeled zone of a rendered page: the grey label on a divider, such as *Content*, *Examples*, *Topics*, *Commands*, or an option group. Sections are drawn by prohelp; the schema does not declare them.
 
 * The first topic is `examples`: the commands a new reader tries first, as `example` lines. There is no `start` topic; `prohelp check` warns when it finds one.
 * The children of the `commands` topic are the tool's commands. They are listed under a *Commands* label instead of *Topics*. Another topic can say the same with `kind "commands"`.
@@ -19,7 +19,7 @@ A *section* is a labeled zone of a rendered page: the grey label on a divider, s
 
 The page lead (summary and description) is followed by one blank line before the first labeled section. The locale, the interactive-help hint, and how to pass a file named `help` print as grey text under the box, with no frame and no label.
 
-[source,sdl]
+[source,kdl]
 ----
 command "myapp" {
     title "My App"
@@ -28,36 +28,80 @@ command "myapp" {
     docs "https://example.com/myapp/docs"
     issues "https://github.com/example/myapp/issues"
 
-    section "examples" {
+    topic "examples" {
         summary "Commands to try first"
         example "List what is there" "myapp list"
         example "Open one item" "myapp show NAME"
     }
 
-    section "commands" {
+    topic "commands" {
         summary "What each command does"
         content "myapp <command> [options]"
 
-        section "list" {
+        topic "list" {
             summary "List items"
         }
-        section "show" {
+        topic "show" {
             summary "Show one item"
             depends-on "list"
+            content """
+                myapp show NAME
+
+                Prints one item. NAME comes from myapp list.
+                """
         }
     }
 
-    section "usage" {
+    topic "usage" {
         summary "How to invoke"
-        content-ref "docs/usage.adoc" { format "asciidoc" }
+        content-ref "docs/usage.adoc" format="asciidoc"
     }
 }
 ----
 
-A section named `compatibility` is merged with the built-in shell notes. Put tool-specific spellings in that section's `content`. Readers open it with `help compatibility`. See xref:compatibility.adoc[Compatibility].
+KDL notes:
+
+* Booleans are `#true` and `#false` (`inline #true`). KDL 1 spellings (`true`) still read.
+* A body with line breaks reads best as a multi-line string (`"""` on its own line, the text indented, `"""` again). The indentation of the closing `"""` is removed from every line.
+* `content-ref` takes its format as a property (`format="asciidoc"`) or as a child node (`{ format "asciidoc" }`).
+* Comments are `//`, `/* */`, and `/-` (comments out the next node).
+* A `section` node in a KDL file is an error that names `topic`. `section` is the SDL spelling only.
+
+A topic named `compatibility` is merged with the built-in shell notes. Put tool-specific spellings in that topic's `content`. Readers open it with `help compatibility`. See xref:compatibility.adoc[Compatibility].
 
 `content-ref` formats: `text`, `asciidoc` / `adoc`, `markdown` / `md`, `centrmark` / `cmk`, `sdl`.
 When `format` is omitted, the path extension (`.adoc`, `.md`, `.cmk`, `.sdl`) selects the converter.
+
+=== Embedding the schema
+
+A program that compiles its help in passes the file name as the label, so prohelp knows the syntax:
+
+[source,d]
+----
+auto cfg = InterceptConfig.fromContent(import("help.kdl"), "help.kdl")
+    .withVersion(import("VERSION"));
+----
+
+A label ending in `.kdl` is read as KDL. `fromContent` without a label still means SDL, so existing programs keep working until they migrate.
+
+== SDL (`help.sdl`, deprecated)
+
+Before 0.7.0 the structured schema was SDL. `help.sdl` still loads everywhere `help.kdl` does, with the topic node named `section`. When both files sit in the same folder, `help.kdl` wins.
+
+Authoring commands (`prohelp check`, `prohelp fill`, `prohelp init` with a `.sdl` path) print one line on stderr saying the file is deprecated and how to migrate. Programs that only show help never print it: the people reading help cannot act on it. The line does not count as a `check` warning, so `--strict` results do not change.
+
+=== Migrate to KDL
+
+[source,shell]
+----
+prohelp migrate                  # ./help.sdl -> ./help.kdl
+prohelp migrate examples/tar.sdl # -> examples/tar.kdl
+prohelp migrate help.sdl --stdout
+----
+
+`migrate` writes the same tree as KDL and renames `section` to `topic`. Before writing, it reads the KDL back and compares it node for node with the SDL, then loads both as help and compares the results. It refuses to overwrite an existing file without `--force` and leaves the SDL file in place.
+
+SDL comments are not carried over; `migrate` says how many comment lines it saw. After migrating, embed `help.kdl` with the `"help.kdl"` label, run `prohelp check help.kdl`, and delete `help.sdl`.
 
 == Whole-document Markdown / AsciiDoc / CentrMark
 
@@ -99,11 +143,11 @@ prohelp examples/help.adoc ?
 
 Beside the binary (and one parent directory), prohelp looks for, in order:
 
-. `help.sdl`
+. `help.kdl`, then `help.sdl`
 . `help.md` / `help.markdown`
 . `help.adoc` / `help.asciidoc`
 . `help.cmk`
-. `<cmd>.help.sdl` / `.help.md` / `.help.adoc` / `.help.cmk`
+. `<cmd>.help.kdl` / `.help.sdl` / `.help.md` / `.help.adoc` / `.help.cmk`
 
 == Essential metadata notices
 
@@ -113,7 +157,7 @@ After loading a schema, prohelp warns only when these **essential** discovery fi
 * `docs`
 * `issues`
 
-If a field is set in SDL or frontmatter, it is never warned about.
+If a field is set in the schema or frontmatter, it is never warned about.
 `summary`, `description`, `title`, and `issues-ai` do not trigger this notice.
 
 Each missing essential field gets a DuckDuckGo link seeded with the binary name/path.
@@ -124,12 +168,12 @@ Suppress notices with `PROHELP_QUIET=1`.
 
 == Init, fill, and check
 
-`prohelp init` writes a shaped `help.sdl` immediately (empty summaries and discovery URLs). It does not wait on a questionnaire.
+`prohelp init` writes a shaped `help.kdl` immediately (empty summaries and discovery URLs). It does not wait on a questionnaire.
 
 [source,shell]
 ----
 prohelp init --name myapp
-prohelp init path/to/help.sdl --force
+prohelp init path/to/help.kdl --force
 prohelp init --name myapp --fill    # then the questionnaire
 ----
 
@@ -137,7 +181,7 @@ prohelp init --name myapp --fill    # then the questionnaire
 
 [source,shell]
 ----
-prohelp fill help.sdl --set summary="Does a thing" --set homepage=https://example.com
+prohelp fill help.kdl --set summary="Does a thing" --set homepage=https://example.com
 ----
 
 `prohelp check` prints completeness findings (empty summaries, missing `homepage`/`docs`/`issues`, empty topics, a retired `start` topic, `depends-on` problems, line budgets). Exit 0 while findings are warnings.
@@ -152,8 +196,7 @@ jobs:
   check:
     uses: FreeCLI/prohelp/.github/workflows/check-schema.yml@main
     with:
-      schema-path: help.sdl
-      strict: true
+      strict: true   # schema-path defaults to help.kdl, then help.sdl
 ----
 
 Pin `@vX.Y.Z` when you depend on a release tag instead of `main`.

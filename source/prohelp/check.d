@@ -39,13 +39,13 @@ struct CheckReport {
 /// Default schema lookup in the working directory.
 string defaultSchemaPath() {
     static immutable names = [
-        "help.sdl", "help.md", "help.markdown",
+        "help.kdl", "help.sdl", "help.md", "help.markdown",
         "help.adoc", "help.asciidoc", "help.cmk"
     ];
     foreach (name; names) {
         if (exists(name) && isFile(name)) return name;
     }
-    return "help.sdl";
+    return "help.kdl";
 }
 
 bool looksEmpty(string value) {
@@ -61,8 +61,8 @@ bool looksEmpty(string value) {
 }
 
 Command loadSchemaForCheck(string path) {
-    if (isSdlSchemaPath(path))
-        return parseHelpSDL(path, false);
+    if (isNodeSchemaPath(path))
+        return parseHelpSchema(path, false);
     return loadCommand(InterceptConfig.fromFile(path));
 }
 
@@ -290,7 +290,7 @@ int runCheckCommand(string[] args) {
         }
         if (arg == "--help" || arg == "-h" || arg == "?") {
             writeln("Usage: prohelp check [path] [--strict]");
-            writeln("  Default path: help.sdl (or help.md / help.adoc in cwd)");
+            writeln("  Default path: help.kdl (or help.sdl / help.md / help.adoc in cwd)");
             writeln("  --strict  treat completeness warnings as failures (CI ship gate)");
             return 0;
         }
@@ -306,6 +306,8 @@ int runCheckCommand(string[] args) {
     }
     if (!path.length) path = defaultSchemaPath();
 
+    if (isSdlSchemaPath(path) && exists(path))
+        stderr.writeln(sdlDeprecationLine(path));
     auto report = checkSchemaFile(path);
     import prohelp.renderer : isStdoutTTY;
     return printCheckReport(report, strict, isStdoutTTY());

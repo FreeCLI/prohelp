@@ -9,6 +9,7 @@
     "homepage": "https://github.com/FreeCLI/prohelp",
     "targetType": "library",
     "dependencies": {
+        "kdl": "~>0.2.0",
         "sdlang-d": "~>0.10.6"
     },
     "libs-windows": [
