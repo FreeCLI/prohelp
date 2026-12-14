@@ -87,8 +87,8 @@ void warnIfHelpWrapperMissing(bool enableColor = true) {
     auto reset = enableColor ? "\033[0m" : "";
     auto yellow = enableColor ? "\033[33m" : "";
 
-    stderr.writeln();
-    stderr.writeln(yellow, bold, "prohelp:", reset, " `help ", "<command>` is not set up in this shell.");
+    // Part of the help footer: same left column as the text inside the box.
+    stderr.writeln("  ", yellow, bold, "prohelp:", reset, dim, " `help ", "<command>` is not set up in this shell.", reset);
     stderr.writeln(dim, "  Run `prohelp wrapper install`. More: ", shellHelpDocsUrl, reset);
 }
 

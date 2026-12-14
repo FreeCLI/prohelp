@@ -228,7 +228,7 @@ export default function App() {
                   {/* Subsections listed as clickable choices */}
                   <Show when={tarData[activeSectionKey()].sections}>
                     <div style="border-top: 1px solid var(--border-stone); padding-top: 0.5rem; margin-top: 0.5rem;">
-                      <div class="panel-section-title">Sections (Click to navigate):</div>
+                      <div class="panel-section-title">Topics (Click to navigate):</div>
                       <div class="panel-list">
                         {tarData[activeSectionKey()].sections?.map(s => (
                           <button 
@@ -258,7 +258,7 @@ export default function App() {
 
                   {/* Visual Footer Info */}
                   <div class="panel-footer">
-                    <span>Locale: en-US</span>
+                    <span>🌐 Locale: en-US</span>
                     <button 
                       onClick={() => setActiveSectionKey("root")} 
                       class="panel-back-btn"

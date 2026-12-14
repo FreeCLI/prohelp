@@ -6,6 +6,10 @@ This project maintains a structured release history with links to detailed relea
 
 ---
 
+## 2026-12-13
+
+0.6.0 (unreleased). [Topics, Commands, an unboxed footer, and the program version](changelog-details/2026-12-13%20-%20topics-commands-footer-0.6.0.md): the list of child entries is labeled *Topics*, and the children of the `commands` topic (or a topic with `kind "commands"`) are labeled *Commands*, with a path-aware `help <topic> <command>` hint. `depends-on` puts siblings in conceptual order. A blank line follows the page lead. The boxed *Info* zone is gone: the locale (with a globe), the interactive-help hint, and a plain sentence about passing a file named `help` print as grey text under the box, beside the wrapper notice. `InterceptConfig.withVersion` shows the consuming program's version on the root page and in `-help/json`. `prohelp check` warns about a `start` topic and `depends-on` problems. Emoji and wide characters count as two columns.
+
 ## 2026-12-12
 
 0.5.2. [Long names that look like bundles are allowed](changelog-details/2026-12-12%20-%20bundle-note-0.5.2.md): a long option such as tar's `--xz` beside `-x` and `-z` is allowed. `--xz` is the long option and one-dash `-xz` is the bundle `-x -z`. `prohelp check` reports this as an info note instead of an error, so `--strict` passes.

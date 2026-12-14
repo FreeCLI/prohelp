@@ -17,6 +17,17 @@ int main(string[] args) {
 
 `intercept` still returns true when help consumed the arguments, including a usage error. A caller that only checks that bool cannot tell success from failure and will exit 0. `interceptHelp` returns exit code 2 for a usage error (unknown mode, two help modes, a bad `-lang` value, an unknown topic) and 0 when help was shown.
 
+== Program version
+
+Help shows the consuming program's version near the top of the root page (`Version: 1.2.0`) and in `-help/json` as `version`. Pass it from the project's version source at build time; do not write it in `help.sdl` or as a string literal:
+
+[source,d]
+----
+auto cfg = InterceptConfig.fromContent(import("help.sdl"), "help.sdl")
+    .withVersion(import("VERSION"));
+auto help = interceptHelp(args, cfg);
+----
+
 For new D command-line tools, prefer xref:prohelp-cli::index.adoc[prohelp-cli] with a CLI router such as arsd.cli.
 
 == Modes and language
@@ -26,7 +37,7 @@ For new D command-line tools, prefer xref:prohelp-cli::index.adoc[prohelp-cli] w
 * `-help/interact` and `help/interact` open topic windows. `-help/interactive` is the same view.
 * `-help/pane` opens the single-pane viewer.
 * `-help/text` prints boxed text. So does plain `-help`.
-* `-help/json` prints the command tree as JSON on stdout (name, title, summary, description, homepage, docs, issues, locale, and sections). Option level detail is not in that JSON yet.
+* `-help/json` prints the command tree as JSON on stdout (name, title, version when the host set one, summary, description, homepage, docs, issues, locale, and sections; a topic whose children are commands has `"kind": "commands"`). Option level detail is not in that JSON yet.
 
 `-lang de` sets the language. The order is `-lang`, then the OS locale, then English. `-help/de` is an unknown mode, not a language.
 

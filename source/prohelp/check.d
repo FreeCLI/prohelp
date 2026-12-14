@@ -111,7 +111,23 @@ void checkCommand(ref CheckReport report, Command cmd) {
 
     if (!cmd.sections.length)
         add(report, FindingLevel.warning, "command",
-            "no sections — readers cannot drill into topics");
+            "no topics — readers cannot drill into help");
+
+    foreach (sec; cmd.sections)
+        if (sec.name == "start")
+            add(report, FindingLevel.warning, "topic 'start'",
+                "the start topic is retired; put the commands to try first in an `examples` topic");
+
+    void checkOrder(Section[] list, string where) {
+        OrderProblem[] probs;
+        conceptualOrder(list, probs);
+        foreach (p; probs)
+            add(report, FindingLevel.warning, where.length ? "topic '" ~ where ~ " / " ~ p.entry ~ "'" : "topic '" ~ p.entry ~ "'",
+                p.message);
+        foreach (s; list)
+            checkOrder(s.subsections, where.length ? where ~ " / " ~ s.name : s.name);
+    }
+    checkOrder(cmd.sections, "");
 
     int rootLines = commandRootLineCount(cmd);
     if (rootLines > 20) {
@@ -140,7 +156,7 @@ void checkCommand(ref CheckReport report, Command cmd) {
 void checkOptionSyntax(ref CheckReport report, Command cmd) {
     string[] flags;
     void collect(Section sec, string path) {
-        auto where = "section '" ~ path ~ "'";
+        auto where = "topic '" ~ path ~ "'";
         foreach (opt; sec.options) {
             foreach (f; opt.flags) {
                 auto problem = checkDeclaredFlag(f);
@@ -174,7 +190,7 @@ void checkOptionSyntax(ref CheckReport report, Command cmd) {
 }
 
 private void walkSection(ref CheckReport report, Section sec, string path, int displayLevel) {
-    auto where = "section '" ~ path ~ "'";
+    auto where = "topic '" ~ path ~ "'";
     if (looksEmpty(sec.summary))
         add(report, FindingLevel.warning, where, "summary is empty");
 
@@ -183,7 +199,7 @@ private void walkSection(ref CheckReport report, Section sec, string path, int d
         || sec.subsections.length > 0;
     if (!hasBody)
         add(report, FindingLevel.warning, where,
-            "empty — add content, options, examples, or child sections");
+            "empty — add content, options, examples, or subtopics");
 
     if (sec.subsections.length == 0 && sec.options.length == 0
             && looksEmpty(sec.content) && !sec.contentRef.length

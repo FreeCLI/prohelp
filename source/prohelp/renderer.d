@@ -455,8 +455,21 @@ private int nameColumnWidth(int[] widths, int contentWidth) {
 public int displayWidth(string styled) {
     int n = 0;
     foreach (dchar c; stripStyles(styled))
-        n++;
+        n += isWideCodePoint(c) ? 2 : 1;
     return n;
+}
+
+/// Emoji and East Asian wide characters take two terminal columns.
+private bool isWideCodePoint(dchar c) {
+    return (c >= 0x1F300 && c <= 0x1FAFF)
+        || (c >= 0x1100 && c <= 0x115F)
+        || (c >= 0x2E80 && c <= 0xA4CF)
+        || (c >= 0xAC00 && c <= 0xD7A3)
+        || (c >= 0xF900 && c <= 0xFAFF)
+        || (c >= 0xFE30 && c <= 0xFE4F)
+        || (c >= 0xFF00 && c <= 0xFF60)
+        || (c >= 0xFFE0 && c <= 0xFFE6)
+        || (c >= 0x20000 && c <= 0x3FFFD);
 }
 
 /// Full-width top/bottom edge: `┌──── title ────┐` totaling `boxWidth` columns.
@@ -537,6 +550,8 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
         string[] metaLines;
         if (cmd.title.length && cmd.title != cmd.name)
             metaLines ~= "App: " ~ cmd.title ~ "  (" ~ cmd.name ~ ")";
+        if (cmd.appVersion.length)
+            metaLines ~= "Version: " ~ cmd.appVersion;
         if (cmd.docsUrl.length && !docsRepeatsRepo(cmd.docsUrl, cmd.homepage))
             metaLines ~= "Docs: " ~ cmd.docsUrl;
         if (cmd.homepage.length) metaLines ~= "Repo: " ~ cmd.homepage;
@@ -571,7 +586,14 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
         }
     }
 
-    if (sec.content.length > 0 && !(renderedRootDescription && sec.content == cmd.description)) {
+    bool hasLead = summary.length > 0 || renderedRootDescription;
+    bool showContent = sec.content.length > 0 && !(renderedRootDescription && sec.content == cmd.description);
+    bool anyZone = showContent || sec.examples.length > 0 || sec.subsections.length > 0 || sec.options.length > 0;
+    // One blank row between the page's lead text and the first labeled section.
+    if (hasLead && anyZone)
+        sb.put(framedRow("", contentWidth, bx, enableColor));
+
+    if (showContent) {
         sb.put(framedDivider(" Content ", contentWidth, bx, enableColor));
         foreach (line; wrapBody(sec.content, contentWidth, cmd.name))
             sb.put(framedRow(line, contentWidth, bx, enableColor));
@@ -593,8 +615,12 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
     }
 
     if (sec.subsections.length > 0) {
+        // Children are topics (a directory of help), or the tool's commands.
+        bool cmds = sec.listsCommands;
+        string here = path.length ? path.join(" ") ~ " " : "";
+        string placeholder = cmds ? "<command>" : "<topic>";
         sb.put(framedDivider(
-            " Sections (Run: '" ~ cmd.name ~ " help <section>' to view) ",
+            (cmds ? " Commands" : " Topics") ~ " (Run: '" ~ cmd.name ~ " help " ~ here ~ placeholder ~ "' to view) ",
             contentWidth, bx, enableColor));
 
         int[] nameWidths;
@@ -642,15 +668,35 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
         }
     }
 
-    sb.put(framedDivider(" Info ", contentWidth, bx, enableColor));
-    sb.put(framedRow(
-        "  Locale: " ~ localeCode ~ "   |   (-help/interact for interactive help)",
-        contentWidth, bx, enableColor));
-    sb.put(framedRow(
-        "  Escape: Filename 'help' can be passed as './help'",
-        contentWidth, bx, enableColor));
     sb.put(framedEdge(bx.bl, bx.br, "", boxWidth, bx, enableColor));
 
+    return sb.data;
+}
+
+/// Plain footer lines under the box (no frame, no label). Grey text that
+/// starts in the same column as the text inside the box.
+public string[] helpFooterLines(Command cmd, string localeCode, bool unicode) {
+    string globe = unicode ? "\U0001F310 " : "";
+    return [
+        globe ~ "Locale: " ~ localeCode,
+        "Type " ~ cmd.name ~ " -help/interact for interactive help.",
+        "A file named 'help' may be passed to " ~ cmd.name ~ " by typing " ~ cmd.name ~ " ./help",
+    ];
+}
+
+/// Footer text for the static view, wrapped to the box's text width.
+public string renderHelpFooter(Command cmd, string localeCode, bool enableColor = true) {
+    int termWidth, termHeight;
+    getTerminalSize(termWidth, termHeight);
+    int boxWidth = termWidth - 4;
+    if (boxWidth < 50) boxWidth = 50;
+    if (boxWidth > 80) boxWidth = 80;
+    int contentWidth = boxWidth - 4;
+
+    auto sb = appender!string();
+    foreach (ml; helpFooterLines(cmd, localeCode, useUnicodeBoxes()))
+        foreach (line; wrapText(ml, contentWidth))
+            sb.put(parseColors("  <color=dim>" ~ line ~ "</>\n", enableColor));
     return sb.data;
 }
 
@@ -662,12 +708,12 @@ unittest {
     cmd.description = "Rundock keeps one list of everything you run on this machine for review.";
 
     auto startSec = new Section();
-    startSec.name = "start";
-    startSec.summary = "The commands to try first";
+    startSec.name = "examples";
+    startSec.summary = "Commands to try first";
 
     auto cmdsSec = new Section();
     cmdsSec.name = "commands";
-    cmdsSec.summary = "Subcommands";
+    cmdsSec.summary = "What each command does";
     cmdsSec.inlineExpand = true;
     foreach (name; ["ensure", "serve", "folder", "app", "run", "restart",
                     "subscribers", "push", "cards", "engine", "mcp", "version"]) {
@@ -705,6 +751,47 @@ unittest {
     assert(box.canFind("[ensure|serve|"));
     assert(box.canFind("version]"));
     assert(!box.canFind("'?'"));
+
+    // Children of the root are topics; the boxed Info zone and the key-value escape line are gone.
+    assert(box.canFind(" Topics (Run: 'rundock help <topic>' to view) "), box);
+    assert(!box.canFind(" Sections "), box);
+    assert(!box.canFind(" Info "), box);
+    assert(!box.canFind("Escape:"), box);
+    assert(!box.canFind("Locale:"), box);
+
+    // A blank row separates the description from the first labeled section.
+    ptrdiff_t descRow = -1, topicsRow = -1;
+    foreach (i, ln; lines) {
+        if (ln.canFind("for review.")) descRow = cast(ptrdiff_t) i;
+        if (ln.canFind(" Topics ")) topicsRow = cast(ptrdiff_t) i;
+    }
+    assert(descRow >= 0 && topicsRow == descRow + 2, box);
+    assert(stripStyles(lines[descRow + 1]).strip("│ ").length == 0, box);
+
+    // The commands topic labels its children Commands, with a path-aware hint.
+    string cbox = renderSectionBox(cmd, cmdsSec, ["commands"], "en", false);
+    assert(cbox.canFind(" Commands (Run: 'rundock help commands <command>' to view) "), cbox);
+    assert(!cbox.canFind(" Topics "), cbox);
+
+    // The host's version shows near the top of the root page.
+    cmd.appVersion = "1.2.3";
+    assert(renderSectionBox(cmd, rootSec, [], "en", false).canFind("Version: 1.2.3"));
+
+    // Footer: unboxed, natural prose, named for the consuming program.
+    auto foot = helpFooterLines(cmd, "en", true);
+    assert(foot[0] == "\U0001F310 Locale: en");
+    assert(foot.canFind("A file named 'help' may be passed to rundock by typing rundock ./help"));
+    assert(helpFooterLines(cmd, "de", false)[0] == "Locale: de");
+    auto rendered = renderHelpFooter(cmd, "en", false);
+    assert(!rendered.canFind("│") && !rendered.canFind("Info"), rendered);
+    foreach (ln; rendered.split("\n"))
+        if (ln.length) assert(ln.startsWith("  ") && !ln.startsWith("   "), rendered);
+}
+
+unittest {
+    // Emoji and wide characters take two columns.
+    assert(displayWidth("\U0001F310 en") == 5);
+    assert(displayWidth("ab") == 2);
 }
 
 unittest {
@@ -713,7 +800,7 @@ unittest {
     cmd.name = "tool";
     auto rootSec = new Section();
     rootSec.name = "tool";
-    auto a = new Section(); a.name = "start"; a.summary = "The commands to try first";
+    auto a = new Section(); a.name = "examples"; a.summary = "The commands to try first";
     auto b = new Section(); b.name = "compatibility";
     b.summary = "Shells where a spelling does not reach the program, and what to type instead";
     rootSec.subsections = [a, b];

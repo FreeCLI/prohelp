@@ -108,6 +108,8 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
         return InterceptResult(InterceptKind.usageError);
     }
 
+    if (config.appVersion.length)
+        cmd.appVersion = config.appVersion;
     fillEmbeddedShellHelp(cmd);
     ensureCompatibilityTopic(cmd);
 
@@ -190,8 +192,9 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
         else {
             string box = renderSectionBox(cmd, targetSection, path, localeCode, color);
             write(maybeAsciiBoxes(box));
-            stdout.flush();
         }
+        write(renderHelpFooter(cmd, localeCode, color));
+        stdout.flush();
         if (path.length == 0 && !invokedAsHelpWrapper())
             warnIfHelpWrapperMissing(color);
     }

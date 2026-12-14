@@ -28,11 +28,26 @@ public class Section {
     string contentRef;     // path relative to schema dir
     string contentFormat;  // text | asciidoc | markdown | centrmark | sdl
     bool inlineExpand = false;
+    /// What the children of this topic are. "" (default) = subtopics, rendered
+    /// under a "Topics" label. "commands" = the children are the tool's commands,
+    /// rendered under a "Commands" label. A topic named `commands` with no
+    /// `kind` is treated as "commands".
+    string kind;
+    /// Sibling names this entry builds on (`depends-on "list" "show"`). Siblings
+    /// are shown in conceptual order: an entry comes after everything it depends
+    /// on; otherwise the declared order is kept.
+    string[] dependsOn;
     Section[] subsections;
     Option[] options;
     Example[] examples;
     /// Parsed body. `content` stays plain text for the existing renderers.
     DocModel bodyDoc;
+
+    /// True when the children of this topic are commands.
+    bool listsCommands() const {
+        if (kind.length) return kind == "commands";
+        return name == "commands";
+    }
 
     // Line budget calculation based on simulated Text Mode output format
     int calculateLineCount(int level) {
@@ -97,6 +112,9 @@ public class Command {
     string docsUrl;        // online documentation
     string issuesUrl;      // issue tracker entrypoint
     string issuesAiUrl;    // optional AI-prequalified report UI wrapping GitHub/etc.
+    /// Version of the consuming program. Set by the host at build time
+    /// (`InterceptConfig.withVersion(import("VERSION"))`), never authored in the schema.
+    string appVersion;
     LocaleInfo[string] locales; // locale -> info
     Section[] sections;
     string schemaDir = "."; // directory of the schema file (for content-ref)
@@ -266,6 +284,8 @@ private Command parseHelpSDLRoot(Tag root, string sourceLabel, bool warnBudgets)
 
     if (!cmd.title.length) cmd.title = cmd.name;
 
+    applyConceptualOrder(cmd.sections);
+
     // Check sliding-scale line budgets for Level 0
     int rootLines = commandRootLineCount(cmd);
     if (warnBudgets && rootLines > 20) {
@@ -312,6 +332,13 @@ private void parseSection(Tag secTag, Section sec, int level, bool warnBudgets) 
             if (child.values.length) sec.contentFormat = child.values[0].get!string();
         } else if (child.name == "inline") {
             sec.inlineExpand = child.values[0].get!bool();
+        } else if (child.name == "kind") {
+            if (child.values.length && child.values[0].peek!string() !is null)
+                sec.kind = child.values[0].get!string().toLower();
+        } else if (child.name == "depends-on") {
+            foreach (v; child.values)
+                if (v.peek!string() !is null)
+                    sec.dependsOn ~= v.get!string();
         } else if (child.name == "section") {
             auto sub = new Section();
             parseSection(child, sub, level + 1, warnBudgets);
@@ -340,6 +367,112 @@ private void parseSection(Tag secTag, Section sec, int level, bool warnBudgets) 
             (level + 1).to!string ~ ") exceeds its " ~ budget.to!string ~ 
             "-line budget (" ~ calculatedLines.to!string ~ " lines calculated). Please organize into deeper subsections.");
     }
+}
+
+/// Problems found while ordering siblings by `depends-on`.
+public struct OrderProblem {
+    string entry;
+    string message;
+}
+
+/**
+ * Conceptual order (least dependent first). Stable topological sort: walk the
+ * declared order and take the first entry whose sibling dependencies are all
+ * placed. Names that are not siblings are ignored here (reported by
+ * `conceptualOrderProblems`). A cycle keeps declared order for the entries in it.
+ */
+public Section[] conceptualOrder(Section[] list, out OrderProblem[] problems) {
+    bool[string] present;
+    foreach (s; list) present[s.name] = true;
+    foreach (s; list)
+        foreach (d; s.dependsOn) {
+            if ((d in present) is null)
+                problems ~= OrderProblem(s.name, "depends-on '" ~ d ~ "', which is not a sibling");
+            else if (d == s.name)
+                problems ~= OrderProblem(s.name, "depends on itself");
+        }
+
+    Section[] ordered;
+    bool[string] placed;
+    auto remaining = list.dup;
+    while (remaining.length) {
+        ptrdiff_t pick = -1;
+        foreach (i, s; remaining) {
+            bool ready = true;
+            foreach (d; s.dependsOn)
+                if (d != s.name && (d in present) !is null && (d in placed) is null) {
+                    ready = false;
+                    break;
+                }
+            if (ready) { pick = cast(ptrdiff_t) i; break; }
+        }
+        if (pick < 0) {
+            pick = 0;
+            problems ~= OrderProblem(remaining[0].name, "is part of a depends-on cycle; declared order kept");
+        }
+        auto s = remaining[pick];
+        ordered ~= s;
+        placed[s.name] = true;
+        remaining = remaining[0 .. pick] ~ remaining[pick + 1 .. $];
+    }
+    return ordered;
+}
+
+/// Reorder every level of the tree in place by `depends-on`.
+public void applyConceptualOrder(ref Section[] list) {
+    OrderProblem[] ignored;
+    list = conceptualOrder(list, ignored);
+    foreach (s; list)
+        applyConceptualOrder(s.subsections);
+}
+
+unittest {
+    Section mk(string n, string[] deps = null) {
+        auto s = new Section();
+        s.name = n;
+        s.dependsOn = deps;
+        return s;
+    }
+    OrderProblem[] probs;
+    // engine is declared first but builds on the others: it moves last.
+    auto got = conceptualOrder([mk("engine", ["sync"]), mk("list"), mk("show", ["list"]),
+        mk("sync", ["list"])], probs);
+    assert(got.map!(s => s.name).array == ["list", "show", "sync", "engine"]);
+    assert(probs.length == 0);
+    // No metadata: declared order stays.
+    got = conceptualOrder([mk("b"), mk("a"), mk("c")], probs);
+    assert(got.map!(s => s.name).array == ["b", "a", "c"]);
+    // A cycle and an unknown name are reported, nothing is dropped.
+    got = conceptualOrder([mk("x", ["y"]), mk("y", ["x"]), mk("z", ["nope"])], probs);
+    assert(got.length == 3);
+    assert(probs.canFind!(p => p.message.canFind("cycle")));
+    assert(probs.canFind!(p => p.message.canFind("not a sibling")));
+
+    auto cmd = parseHelpSDLContent(`command "t" {
+        summary "s"
+        section "commands" {
+            summary "c"
+            section "stop" {
+                summary "x"
+                depends-on "start-it"
+            }
+            section "start-it" {
+                summary "y"
+            }
+        }
+        section "guide" {
+            summary "g"
+            kind "commands"
+        }
+        section "notes" {
+            summary "n"
+        }
+    }`, "mem.sdl", false);
+    assert(cmd.sections[0].listsCommands);
+    assert(cmd.sections[1].listsCommands);
+    assert(!cmd.sections[2].listsCommands);
+    assert(cmd.sections[0].subsections[0].name == "start-it");
+    assert(cmd.sections[0].subsections[1].dependsOn == ["start-it"]);
 }
 
 private Example parseExample(Tag exTag) {

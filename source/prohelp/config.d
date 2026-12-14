@@ -10,6 +10,17 @@ public struct InterceptConfig {
     string schemaPath = "";
     string schemaContent = "";
     string schemaLabel = "help.sdl";
+    /// Version of the consuming program, shown in its help. Read it from the
+    /// project's version source at build time, for example
+    /// `.withVersion(import("VERSION"))`. Do not hand-write it here.
+    string appVersion = "";
+
+    /// Copy of this config that shows `ver` as the program version.
+    InterceptConfig withVersion(string ver) const {
+        InterceptConfig c = this;
+        c.appVersion = ver.strip();
+        return c;
+    }
 
     @property bool isConfigured() const {
         return schemaPath.length > 0 || schemaContent.length > 0;

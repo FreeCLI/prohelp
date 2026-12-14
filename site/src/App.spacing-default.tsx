@@ -228,7 +228,7 @@ export default function App() {
                   {/* Subsections listed as clickable choices */}
                   <Show when={tarData[activeSectionKey()].sections}>
                     <div class="border-t border-[#2e2e33] pt-2 mt-2">
-                      <div class="text-zinc-500 font-bold mb-2">Sections (Click to navigate):</div>
+                      <div class="text-zinc-500 font-bold mb-2">Topics (Click to navigate):</div>
                       <div class="flex flex-col gap-1.5 pl-2">
                         {tarData[activeSectionKey()].sections?.map(s => (
                           <button 
@@ -258,7 +258,7 @@ export default function App() {
 
                   {/* Visual Footer Info */}
                   <div class="border-t border-[#2e2e33] pt-2 mt-3 text-[10px] text-zinc-500 flex justify-between">
-                    <span>Locale: en-US</span>
+                    <span>🌐 Locale: en-US</span>
                     <button 
                       onClick={() => setActiveSectionKey("root")} 
                       class="text-[#06b6d4] hover:underline"

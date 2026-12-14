@@ -7,6 +7,18 @@ Prohelp accepts several schema forms. The in-memory model is always the same `Co
 
 Canonical structured schema. Nested `section` tags, `option` entries, locales, and `content-ref` for shared body files.
 
+=== Topics, commands, and sections
+
+Help is a directory of *topics*. Each `section` tag in the schema is one topic, and a nested `section` is a subtopic. Readers open one with `myapp help <topic> <subtopic>`.
+
+A *section* is a labeled zone of a rendered page: the grey label on a divider, such as *Content*, *Examples*, *Topics*, *Commands*, or an option group. The SDL tag keeps the name `section` for compatibility.
+
+* The first topic is `examples`: the commands a new reader tries first, as `example` lines. There is no `start` topic; `prohelp check` warns when it finds one.
+* The children of the `commands` topic are the tool's commands. They are listed under a *Commands* label instead of *Topics*. Another topic can say the same with `kind "commands"`.
+* Commands are listed in conceptual order: a command comes after the commands it builds on. Declare that with `depends-on`, naming siblings. Prohelp sorts by it and otherwise keeps the declared order. `prohelp check` warns about a name that is not a sibling and about a cycle.
+
+The page lead (summary and description) is followed by one blank line before the first labeled section. The locale, the interactive-help hint, and how to pass a file named `help` print as grey text under the box, with no frame and no label.
+
 [source,sdl]
 ----
 command "myapp" {
@@ -15,6 +27,25 @@ command "myapp" {
     homepage "https://example.com/myapp"
     docs "https://example.com/myapp/docs"
     issues "https://github.com/example/myapp/issues"
+
+    section "examples" {
+        summary "Commands to try first"
+        example "List what is there" "myapp list"
+        example "Open one item" "myapp show NAME"
+    }
+
+    section "commands" {
+        summary "What each command does"
+        content "myapp <command> [options]"
+
+        section "list" {
+            summary "List items"
+        }
+        section "show" {
+            summary "Show one item"
+            depends-on "list"
+        }
+    }
 
     section "usage" {
         summary "How to invoke"
@@ -36,7 +67,7 @@ Author the **entire** schema as one of:
 * `help.adoc` / `help.asciidoc` — document title + `:attr:` header
 * `help.cmk` — CentrMark SDL frontmatter fence
 
-Headings become sections (`##` / `==` → top-level; deeper headings nest).
+Headings become topics (`##` / `==` → top-level; deeper headings nest).
 
 [source,markdown]
 ----
@@ -109,7 +140,7 @@ prohelp init --name myapp --fill    # then the questionnaire
 prohelp fill help.sdl --set summary="Does a thing" --set homepage=https://example.com
 ----
 
-`prohelp check` prints completeness findings (empty summaries, missing `homepage`/`docs`/`issues`, empty sections, line budgets). Exit 0 while findings are warnings.
+`prohelp check` prints completeness findings (empty summaries, missing `homepage`/`docs`/`issues`, empty topics, a retired `start` topic, `depends-on` problems, line budgets). Exit 0 while findings are warnings.
 
 `--strict` promotes those warnings to failures. That is the ship gate. Prohelp cannot enable it in someone else's pipeline; they add a job that calls the reusable workflow:
 

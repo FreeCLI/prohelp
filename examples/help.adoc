@@ -13,6 +13,6 @@ Pass this file to prohelp or place `help.adoc` beside your binary.
 * `prohelp help.adoc ?`
 * `yourcmd ? usage`
 
-== Sections
+== Topics
 
-`==` headings become top-level sections; `===` headings nest underneath.
+`==` headings become top-level topics; `===` headings nest underneath as subtopics.

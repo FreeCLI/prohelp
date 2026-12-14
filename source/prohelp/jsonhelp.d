@@ -31,6 +31,8 @@ string renderHelpJson(Command cmd, string[] path, string localeCode) {
     buf.put("{");
     putField(buf, "name", cmd.name.length ? cmd.name : "", true);
     putField(buf, "title", cmd.title.length ? cmd.title : cmd.name, false);
+    if (cmd.appVersion.length)
+        putField(buf, "version", cmd.appVersion, false);
     putField(buf, "summary", summary, false);
     putField(buf, "description", description, false);
     putField(buf, "homepage", cmd.homepage, false);
@@ -53,6 +55,8 @@ private void putSections(ref Appender!string buf, Section[] sections) {
         buf.put("{");
         putField(buf, "name", sec.name, true);
         putField(buf, "summary", sec.summary, false);
+        if (sec.listsCommands)
+            putField(buf, "kind", "commands", false);
         putField(buf, "body", sec.content, false);
         buf.put(",\"options\":");
         putOptions(buf, sec.options);

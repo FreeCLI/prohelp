@@ -346,7 +346,8 @@ RenderLine[] layoutWindow(HelpWindow w, int innerWidth) {
         if (link.childSection)
             anyChild = true;
     if (anyChild) {
-        addWrapped("<color=green>Topics</>", -1);
+        bool cmds = w.section !is null && w.section.listsCommands;
+        addWrapped(cmds ? "<color=green>Commands</>" : "<color=green>Topics</>", -1);
         foreach (i, link; w.links) {
             if (!link.childSection)
                 continue;
@@ -543,7 +544,7 @@ private void putWindow(Appender!string sb, ref HelpWindow w, string localeCode,
         width = 4;
     string title = w.title;
     if (localeCode.length)
-        title ~= "  " ~ localeCode;
+        title ~= "  " ~ (useUnicodeBoxes() ? "\U0001F310 " : "") ~ localeCode;
     sb.put(cursor(row, col));
     sb.put(parseColors(edge(bx.tl, title, bx.tr, width, bx), true));
     if (!full || height <= 1)
