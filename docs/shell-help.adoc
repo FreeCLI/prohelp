@@ -2,7 +2,7 @@
 :description: Why and how Prohelp extends the shell help command for PATH binaries.
 :navtitle: Shell help wrapper
 
-Prohelp extends the shell's `help` command so it covers **programs on your PATH**, not only shell builtins — and can route into man/info/`help.sdl` backends.
+Prohelp extends the shell's `help` command so it covers **programs on your PATH**, not only shell builtins — and can route into man/info/`help.kdl` backends.
 
 == Why
 
@@ -11,7 +11,7 @@ Shell `help` (bash/zsh builtins, PowerShell `Get-Help`) only documents the shell
 Prohelp installs a **shell function** named `help` that:
 
 . Documents **builtins** via the real shell help (with a one-time notice).
-. Documents **PATH commands** via prohelp / man / info / app `help.sdl` (or `help.md` / `help.adoc` / `help.cmk`).
+. Documents **PATH commands** via prohelp / man / info / app `help.kdl` (or `help.sdl`, `help.md` / `help.adoc` / `help.cmk`).
 
 Putting `help.exe` on `PATH` does **not** override bash/zsh builtins. A function does.
 

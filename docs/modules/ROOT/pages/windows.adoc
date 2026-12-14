@@ -57,7 +57,7 @@ A link target is a topic path. `git/commit/options` and `git commit options` nam
 
 Child topics are listed at the bottom of the window. Enter opens one the same way it opens a link in the body.
 
-An SDL `content` string is plain text unless `content-format` says otherwise. A `content-ref`, and a whole-document schema, keep their format, so links in that source become links in the window.
+A schema `content` string is plain text unless `content-format` says otherwise. A `content-ref`, and a whole-document schema, keep their format, so links in that source become links in the window.
 
 == Another tool
 

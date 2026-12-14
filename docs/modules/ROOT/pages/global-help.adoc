@@ -11,7 +11,7 @@ help --path=/usr/bin/tar tar
 
 Resolution order:
 
-. Adjacent `help.sdl` / `help.md` / `help.adoc` / `help.cmk` (or orientation pack)
+. Adjacent `help.kdl` / `help.sdl` / `help.md` / `help.adoc` / `help.cmk` (or orientation pack)
 . FreeCLI xref:info::index.adoc[info] TUI or classic `info`/`man`
 . `<cmd> --help`
 

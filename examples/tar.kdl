@@ -5,35 +5,27 @@ command "tar" {
     homepage "https://www.gnu.org/software/tar/"
     docs "https://www.gnu.org/software/tar/manual/"
     issues "https://savannah.gnu.org/bugs/?group=tar"
-
     // Multilingual support
     locale "de" {
         summary "Bandarchivierungsprogramm"
         description "Ein Archivierungswerkzeug zum Zusammenfassen mehrerer Dateien in einer einzigen Archivdatei."
     }
-
     locale "es" {
         summary "Utilidad de archivo en cinta"
         description "Una herramienta de archivado utilizada para combinar múltiples archivos en un solo archivo, conocido como 'tarball'."
     }
-
-    section "usage" {
+    topic "usage" {
         summary "Common command usage patterns"
         content "tar [operation] [options] [files...]"
-
         example "Create a compressed gzipped archive" "tar -czf archive.tar.gz /path/to/directory"
         example "Extract an archive to the current directory" "tar -xf archive.tar"
     }
-
-    section "operations" {
+    topic "operations" {
         summary "Main operation modes"
-
         // Listed inline in Level 0
-        inline true
-
-        section "creation" {
+        inline #true
+        topic "creation" {
             summary "Creating new archives"
-
             dominance "high" {
                 option "-c" "--create" "Create a new archive from files"
             }
@@ -41,30 +33,24 @@ command "tar" {
                 option "-A" "--catenate" "--concatenate" "Append tar files to an archive"
             }
         }
-
-        section "extraction" {
+        topic "extraction" {
             summary "Extracting files from archives"
-
             dominance "high" {
                 option "-x" "--extract" "--get" "Extract files from an archive"
             }
         }
-
-        section "listing" {
+        topic "listing" {
             summary "Listing archive contents"
             dominance "high" {
                 option "-t" "--list" "List the contents of an archive"
             }
         }
     }
-
-    section "modifiers" {
+    topic "modifiers" {
         summary "Operation modifiers that change behavior"
-        inline true
-
-        section "archiving-formats" {
+        inline #true
+        topic "archiving-formats" {
             summary "Compression options and archive formats"
-
             dominance "high" {
                 option "-z" "--gzip" "--gunzip" "Filter the archive through gzip"
                 option "-j" "--bzip2" "Filter the archive through bzip2"
@@ -73,10 +59,8 @@ command "tar" {
                 option "-J" "--xz" "Filter the archive through xz"
             }
         }
-
-        section "file-selection" {
+        topic "file-selection" {
             summary "Selecting files to include or exclude"
-
             dominance "medium" {
                 option "-C" "--directory" "Change to directory before performing operations"
             }

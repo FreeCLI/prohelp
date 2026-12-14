@@ -29,5 +29,5 @@ help pages: `title`, `homepage`, `docs`, `issues`, and optional `issues-ai`.
 ### Missing fields
 
 Prohelp only warns about empty *essential* discovery fields (`homepage`,
-`docs`, `issues`). If those are set in frontmatter (or in `help.sdl`), there
+`docs`, `issues`). If those are set in frontmatter (or in `help.kdl`), there
 is no notice — content fields like `summary` are optional for warnings.

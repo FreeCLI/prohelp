@@ -14,7 +14,7 @@ import prohelp.scaffold;
 import prohelp.wrapper;
 
 version (ProhelpExecutable) {
-    private enum embeddedHelpSdl = import("help.sdl");
+    private enum embeddedHelpKdl = import("help.kdl");
     /// Version source: the root VERSION file (skill version-source).
     private enum prohelpVersion = import("VERSION");
 }
@@ -53,7 +53,7 @@ private InterceptConfig parseCliConfig(ref string[] args) {
 
     if (!config.isConfigured) {
         version (ProhelpExecutable) {
-            config = InterceptConfig.fromContent(embeddedHelpSdl, "help.sdl").withVersion(prohelpVersion);
+            config = InterceptConfig.fromContent(embeddedHelpKdl, "help.kdl").withVersion(prohelpVersion);
         } else {
             config = InterceptConfig.cwdDefault();
         }

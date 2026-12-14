@@ -39,13 +39,14 @@ build/
 !LICENSE
 !COPYING
 !dub.json
-!help.sdl
-!embed/help.sdl
+!help.kdl
+!embed/help.kdl
 
 # Allow source files
 !source/app.d
 !source/help_main.d
 !source/prohelp/*.d
+!examples/*.kdl
 !examples/*.sdl
 !examples/*.cmk
 !examples/*.md

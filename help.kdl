@@ -1,0 +1,102 @@
+command "prohelp" {
+    title "Prohelp Progressive CLI Help"
+    summary "Progressive CLI help specification, library, and dispatcher"
+    description "Schema-driven progressive help for CLI apps, plus a shell `help` wrapper that extends builtins to PATH commands (man/info/help.kdl)."
+    homepage "https://github.com/FreeCLI/prohelp"
+    docs "https://freecli.github.io/prohelp/shell-help.html"
+    issues "https://github.com/FreeCLI/prohelp/issues"
+    locale "de" {
+        summary "Progressives CLI-Hilfesystem"
+        description "Ein Entwicklerwerkzeug und eine Dlang-Bibliothek, die Hilfe-Argumente abfängt und bildschirmgerechte, progressive Dokumentation ausgibt."
+    }
+    locale "es" {
+        summary "Sistema de ayuda CLI progresivo y profesional"
+        description "Una utilidad de desarrollo y biblioteca Dlang que intercepta argumentos de ayuda y genera documentación progresiva y estructurada."
+    }
+    topic "shell-help" {
+        summary "Extend shell `help` to PATH binaries (required post-install)"
+        content-ref "docs/shell-help.adoc" {
+            format "asciidoc"
+        }
+    }
+    topic "usage" {
+        summary "Integration syntax and execution patterns"
+        content """
+            prohelp [help.kdl] [-help | -help/interact | -help/text | -help/pane | -help/json] [-lang CODE] [path...] [*]
+            prohelp init [path] [--name NAME] [--force] [--fill]
+            prohelp fill [path] [--set field=value]
+            prohelp check [path] [--strict]
+            prohelp migrate [help.sdl] [--output help.kdl] [--force]
+            prohelp wrapper status|install|uninstall [--shell=...]
+            prohelp --as-help [command]
+            """
+        example "Built-in progressive help" "prohelp -help"
+        example "Write a starter schema" "prohelp init --name myapp"
+        example "Fill empty fields" "prohelp fill"
+        example "Report missing fields" "prohelp check"
+        example "Fail CI on weak schemas" "prohelp check --strict"
+        example "Shell-help setup section" "prohelp help shell-help"
+        example "Install help() wrapper" "prohelp wrapper install"
+        example "Preview another command's help schema" "prohelp examples/tar.kdl -help"
+        example "German interactive help" "prohelp -lang de -help/interact"
+    }
+    topic "wrapper" {
+        summary "Shell function install for bash/zsh/fish/nu/pwsh (not cmd)"
+        content """
+            Registers a `help` function that keeps builtin help for builtins and routes PATH topics through prohelp. See: prohelp help shell-help
+            Web: https://freecli.github.io/prohelp/shell-help.html
+            """
+    }
+    topic "authoring" {
+        summary "Create, fill, and check a help schema"
+        content "prohelp init writes a blank-but-shaped help.kdl immediately. prohelp fill is the questionnaire (also: init --fill). prohelp check reports empty fields; --strict is the CI ship gate. prohelp migrate converts a deprecated help.sdl to help.kdl. Other repos can call .github/workflows/check-schema.yml."
+        example "Scaffold then fill" "prohelp init --name myapp --fill"
+        example "Non-interactive field set" "prohelp fill --set summary=\"Does a thing\" --set homepage=https://example.com"
+        example "Strict completeness" "prohelp check help.kdl --strict"
+        example "Convert SDL to KDL" "prohelp migrate help.sdl"
+    }
+    topic "preview" {
+        summary "Help schema interpreter mode"
+        content "Pass a help.kdl file to virtualize that command's context. Rendering, navigation, and examples use the schema's command name (for example tar) instead of prohelp."
+        example "Preview tar help from a schema file" "prohelp examples/tar.kdl -help"
+        example "Drill into a previewed schema section" "prohelp -f myapp/help.kdl -help operations"
+    }
+    topic "meta" {
+        summary "Standard metadata fields for every prohelp command schema"
+        content """
+            Required/recommended command fields:
+              name (binary), title (full app name), summary, description (content),
+              homepage, docs, issues, issues-ai (optional AI report UI).
+            Author as help.kdl (help.sdl still loads), or as help.md / help.adoc / help.cmk with frontmatter (YAML, AsciiDoc attributes, or CentrMark SDL fence).
+            Headings become topics.
+            Essential discovery fields (homepage, docs, issues): warn only when empty — if set in the definition or frontmatter, no notice.
+            When a PATH command has no prohelp schema, prohelp nudges a feature request (search link included).
+            """
+    }
+    topic "navigation" {
+        summary "Moving through topics and commands"
+        inline #true
+        topic "hierarchy" {
+            summary "Drill down into categories"
+            option "path" "Topic names, one level per word, as defined in help.kdl (help commands list)"
+        }
+        topic "globbing" {
+            summary "Wildcards for subtree extraction"
+            option "*" "all" "Prints the current topic and every subtopic under it (Text Mode only)"
+        }
+    }
+    topic "directives" {
+        summary "Help language and which view to open"
+        inline #true
+        topic "modes" {
+            summary "Which view to open"
+            option "-help/interact" "-help/interactive" "Opens nested topic windows. Tab moves between links, Enter opens, Esc goes back. -help/interactive is the same view."
+            option "-help/pane" "Opens the single-pane viewer."
+            option "-help/text" "Prints the static boxed view. This is also the default for -help."
+        }
+        topic "language" {
+            summary "Language of the help text"
+            option "-lang" "A language code such as de or en-US. Resolution is -lang, then the OS locale, then English."
+        }
+    }
+}

@@ -56,9 +56,9 @@ prohelp -help/interact
 ### Preview mode (schema interpreter)
 
 ```powershell
-prohelp examples/tar.sdl -help
-prohelp examples/tar.sdl -help operations
-prohelp -f myapp/help.sdl -lang de -help/interact
+prohelp examples/tar.kdl -help
+prohelp examples/tar.kdl -help operations
+prohelp -f myapp/help.kdl -lang de -help/interact
 ```
 
 ### Author a schema

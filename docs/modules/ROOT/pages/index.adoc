@@ -14,7 +14,7 @@ For building CLI tools, use a framework and wire Prohelp in:
 * *C / BetterC:* the `prohelp` library's C-compatible API (planned)
 * *Other languages:* consume Prohelp through FFI and pair it with your ecosystem's CLI framework
 
-The `prohelp` preview executable ships with built-in help and can interpret `help.sdl` as well as Markdown/AsciiDoc/CentrMark document schemas for authoring and testing. See xref:authoring.adoc[Authoring schemas].
+The `prohelp` preview executable ships with built-in help and can interpret `help.kdl` (and the deprecated `help.sdl`) as well as Markdown/AsciiDoc/CentrMark document schemas for authoring and testing. See xref:authoring.adoc[Authoring schemas].
 
 Create a schema with `prohelp init`, fill fields with `prohelp fill`, and use `prohelp check --strict` (or the reusable GitHub workflow) as the ship gate so empty help cannot merge unnoticed.
 

@@ -95,7 +95,7 @@ Authoring commands (`prohelp check`, `prohelp fill`, `prohelp init` with a `.sdl
 [source,shell]
 ----
 prohelp migrate                  # ./help.sdl -> ./help.kdl
-prohelp migrate examples/tar.sdl # -> examples/tar.kdl
+prohelp migrate tools/old.sdl    # -> tools/old.kdl
 prohelp migrate help.sdl --stdout
 ----
 

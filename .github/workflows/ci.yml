@@ -53,8 +53,8 @@ jobs:
         shell: bash
         run: |
           if [ -f prohelp.exe ]; then BIN=./prohelp.exe; else BIN=./prohelp; fi
-          "$BIN" check help.sdl --strict
-          "$BIN" check examples/tar.sdl --strict
+          "$BIN" check help.kdl --strict
+          "$BIN" check examples/tar.kdl --strict
           tmp=$(mktemp -d)
           "$BIN" init "$tmp/help.kdl" --name smoke
           "$BIN" check "$tmp/help.kdl"
@@ -62,8 +62,8 @@ jobs:
             echo "expected init template to fail --strict" >&2
             exit 1
           fi
-          if "$BIN" check examples/incomplete.sdl --strict; then
-            echo "expected incomplete.sdl to fail --strict" >&2
+          if "$BIN" check examples/incomplete.kdl --strict; then
+            echo "expected incomplete.kdl to fail --strict" >&2
             exit 1
           fi
           "$BIN" fill "$tmp/help.kdl" --no-prompt \
@@ -74,8 +74,9 @@ jobs:
             --set issues="https://example.com/issues"
           "$BIN" check "$tmp/help.kdl" --strict
           # SDL still loads; migrate writes KDL that checks the same.
-          "$BIN" migrate examples/tar.sdl --output "$tmp/tar.kdl"
-          "$BIN" check "$tmp/tar.kdl" --strict
+          "$BIN" init "$tmp/old.sdl" --name legacy
+          "$BIN" migrate "$tmp/old.sdl"
+          "$BIN" check "$tmp/old.kdl"
 
       - name: Smoke help
         shell: bash

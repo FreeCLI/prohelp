@@ -15,7 +15,7 @@ Status: @badge[color="success"](Stable). Contact @mention[FreeCLI] for
 upstream CentrMark tooling.
 
 ::: tip [title="Authoring"]
-Keep one CentrMark source and reference it from `help.sdl` with
+Keep one CentrMark source and reference it from `help.kdl` with
 `format "centrmark"` (or rely on the `.cmk` extension).
 :::
 
