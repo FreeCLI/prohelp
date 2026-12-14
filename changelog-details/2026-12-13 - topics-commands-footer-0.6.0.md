@@ -12,6 +12,8 @@ Help is a directory of topics. A section is a labeled zone of a page (the grey l
   - `Type tool -help/interact for interactive help.`
   - `A file named 'help' may be passed to tool by typing tool ./help`
 - The missing-wrapper notice uses the same left column, right under that footer.
+- Footer wrapping never splits an inline command such as `tool ./help` or `tool -help/interact`; the line breaks before it.
+- When output is piped or redirected, the box width follows `COLUMNS` if it is set.
 - The interactive window title shows the globe before the locale code.
 - Emoji and East Asian wide characters count as two columns, so frames stay square.
 

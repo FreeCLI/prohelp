@@ -39,6 +39,20 @@ public void getTerminalSize(out int width, out int height) {
 
     if (width <= 0) width = 80;
     if (height <= 0) height = 24;
+
+    // Not a terminal (piped or redirected): honor COLUMNS when it is set.
+    if (!isStdoutTTY()) {
+        import std.process : environment;
+        import std.conv : to;
+        try {
+            auto cols = environment.get("COLUMNS", "");
+            if (cols.length) {
+                int c = cols.to!int;
+                if (c > 0) width = c;
+            }
+        } catch (Exception) {
+        }
+    }
 }
 
 // Check if stdout is an interactive TTY (true color, raw paging applicable)
@@ -676,12 +690,37 @@ public string renderSectionBox(Command cmd, Section sec, string[] path, string l
 /// Plain footer lines under the box (no frame, no label). Grey text that
 /// starts in the same column as the text inside the box.
 public string[] helpFooterLines(Command cmd, string localeCode, bool unicode) {
+    string[] lines;
+    foreach (ln; footerLinesProtected(cmd, localeCode, unicode))
+        lines ~= ln.replace(footerGlue, " ");
+    return lines;
+}
+
+/// Joins the words of an inline command so wrapping treats it as one unit.
+private enum footerGlue = "\u00A0";
+
+private string unbreakable(string commandText) {
+    return commandText.replace(" ", footerGlue);
+}
+
+private string[] footerLinesProtected(Command cmd, string localeCode, bool unicode) {
     string globe = unicode ? "\U0001F310 " : "";
     return [
         globe ~ "Locale: " ~ localeCode,
-        "Type " ~ cmd.name ~ " -help/interact for interactive help.",
-        "A file named 'help' may be passed to " ~ cmd.name ~ " by typing " ~ cmd.name ~ " ./help",
+        "Type " ~ unbreakable(cmd.name ~ " -help/interact") ~ " for interactive help.",
+        "A file named 'help' may be passed to " ~ cmd.name ~ " by typing "
+            ~ unbreakable(cmd.name ~ " ./help"),
     ];
+}
+
+/// Wrap footer lines to `width` columns. An inline command is never split
+/// across lines: the line breaks before it instead.
+public string[] wrapFooterLines(Command cmd, string localeCode, bool unicode, size_t width) {
+    string[] outLines;
+    foreach (ml; footerLinesProtected(cmd, localeCode, unicode))
+        foreach (line; wrapText(ml, width))
+            outLines ~= line.replace(footerGlue, " ");
+    return outLines;
 }
 
 /// Footer text for the static view, wrapped to the box's text width.
@@ -694,10 +733,30 @@ public string renderHelpFooter(Command cmd, string localeCode, bool enableColor 
     int contentWidth = boxWidth - 4;
 
     auto sb = appender!string();
-    foreach (ml; helpFooterLines(cmd, localeCode, useUnicodeBoxes()))
-        foreach (line; wrapText(ml, contentWidth))
-            sb.put(parseColors("  <color=dim>" ~ line ~ "</>\n", enableColor));
+    foreach (line; wrapFooterLines(cmd, localeCode, useUnicodeBoxes(), contentWidth))
+        sb.put(parseColors("  <color=dim>" ~ line ~ "</>\n", enableColor));
     return sb.data;
+}
+
+unittest {
+    // Footer wrapping keeps each inline command on one line, at the 80-column
+    // text width (72) and at the narrowest box (46), and at widths in between.
+    auto cmd = new Command();
+    cmd.name = "libtoolbox";
+    foreach (width; [72, 46, 40, 34, 30, 60, 55, 50]) {
+        auto lines = wrapFooterLines(cmd, "en", true, width);
+        string joined = lines.join("\n");
+        assert(lines.canFind!(l => l.canFind("libtoolbox ./help")), joined);
+        assert(lines.canFind!(l => l.canFind("libtoolbox -help/interact")), joined);
+        foreach (l; lines) {
+            assert(displayWidth(l) <= width, joined);
+            assert(!l.endsWith(" libtoolbox") && l != "libtoolbox", joined);
+            assert(!l.startsWith("./help") && !l.startsWith("-help/interact"), joined);
+        }
+    }
+    // At 72 columns the escape sentence breaks before the command.
+    auto at72 = wrapFooterLines(cmd, "en", true, 72);
+    assert(at72.canFind("libtoolbox ./help"), at72.join("\n"));
 }
 
 unittest {
