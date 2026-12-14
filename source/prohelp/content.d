@@ -87,7 +87,7 @@ ContentFormat inferContentFormat(string refPath, string explicitFormat = "") {
 /**
  * Load section body from a path. Formats are lightly normalized into plain
  * progressive-help text (not a full doc toolchain). Prefer keeping one
- * authoring source (e.g. AsciiDoc or CentrMark) and referencing it from help.sdl.
+ * authoring source (e.g. AsciiDoc or CentrMark) and referencing it from help.kdl.
  */
 string loadContentRef(string schemaDir, string refPath, ContentFormat fmt) {
     auto full = locateContentRef(schemaDir, refPath);

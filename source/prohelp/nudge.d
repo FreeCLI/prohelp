@@ -11,7 +11,7 @@ import prohelp.console;
  * Nudge authors/users when essential project-metadata is missing from a
  * loaded schema, or when a PATH command has no prohelp schema at all.
  *
- * Warnings are emptiness checks only: if a field is set in help.sdl or in
+ * Warnings are emptiness checks only: if a field is set in help.kdl or in
  * Markdown/AsciiDoc/CentrMark frontmatter, that field is never warned about.
  */
 
@@ -53,7 +53,7 @@ void warnMissingCommandMetadata(const Command cmd, string schemaPath = "", bool 
 
     stderr.writeln(yellow, bold, "prohelp notice:", reset, " schema for `", subject,
         "` has no data for essential field(s): ", check.missing.join(", "), ".");
-    stderr.writeln(dim, "  Set them in help.sdl or in Markdown/AsciiDoc/CentrMark frontmatter.", reset);
+    stderr.writeln(dim, "  Set them in help.kdl or in Markdown/AsciiDoc/CentrMark frontmatter.", reset);
     stderr.writeln(dim, "  (Present fields are fine ", dashEm(), " only empty essentials are listed.)", reset);
     foreach (field; check.missing) {
         auto q = missingMetaSearchQuery(subject, field);
@@ -81,7 +81,7 @@ void nudgeMissingProhelpDocs(string command, string binaryPath = "", bool enable
     auto yellow = enableColor ? "\033[33m" : "";
 
     stderr.writeln(yellow, bold, "prohelp notice:", reset, " `", subject,
-        "` does not ship prohelp documentation (no help.sdl / help.md / help.adoc nearby).");
+        "` does not ship prohelp documentation (no help.kdl / help.sdl / help.md / help.adoc nearby).");
     stderr.writeln(dim, "  Falling back to info/man/--help when available.", reset);
     stderr.writeln(dim, "  If you maintain or use this project, consider opening a feature request", reset);
     stderr.writeln(dim, "  asking them to add a prohelp schema (SDL or Markdown/AsciiDoc with frontmatter).", reset);
