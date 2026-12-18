@@ -1,12 +1,12 @@
-catalog "file-ownership" version "1" {
+catalog "file-ownership" version="1" {
   owner "FreeCLI/prohelp" {
     repository "https://github.com/FreeCLI/prohelp"
     file "help.kdl" {
-      scope sole
+      scope "sole"
       role "Prohelp's own progressive-help schema for the prohelp command."
     }
     file "embed/help.kdl" {
-      scope sole
+      scope "sole"
       role "Embedded copy of the prohelp command schema compiled into the preview binary."
     }
   }
