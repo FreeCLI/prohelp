@@ -1,0 +1,24 @@
+$ forge help 4
+forge 4.2.0 — help, page 4/6
+
+Issues:
+  issue create                 Open an issue
+  issue list                   Open issues
+  issue view <n>               One issue
+  issue comment <n>            Add a comment
+  issue assign <n> <user>      Assign
+  issue label <n> <label>      Add a label
+  issue close <n>              Close
+
+Builds:
+  ci status                    Checks for this commit
+  ci watch                     Follow a running build
+  ci logs <run>                Print a build's log
+  ci rerun <run>               Run again
+  ci cancel <run>              Stop a build
+  ci artifacts <run>           Download outputs
+  ci lint                      Check the pipeline file
+
+Page 4/6. Type `forge help 5` to see the next page.
+✓ ProHelp is installed: `help forge` also works in this shell.
+$ 

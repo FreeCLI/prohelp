@@ -1,0 +1,16 @@
+$ path help topics
+path 0.3.9 — help topics
+
+Topics:
+  usage          The landing page: usage and every command (same as path help)
+  extend         How overflow shimming works, thresholds, scopes, conflicts
+  shims          Shim directories, .shim.kdl manifests, lookup order
+  where-patcher  What the PowerShell where patch changes and how to undo it
+  compatibility  Shells where a spelling does not reach the program
+  info           Conformance, ProHelp status, version, license, repository,
+                 issues
+  examples       Common tasks, start to finish
+
+Open one: path help <topic>    Everything: path help all
+Interactive browser (takes over the terminal): path help/interact
+$ 

@@ -1,0 +1,89 @@
+$ forge | more        (same for: forge > help.txt, or an agent capturing stdout)
+forge 4.2.0 - One command line for repositories, reviews, builds, releases, and deployments on a
+Forge server
+For all help topics, type `forge help topics`. Usage topic is printed below.
+
+Usage:
+  forge <command> [options]    Most commands act on the repository in the current folder
+
+Sign-in (forge help auth):
+  auth login                   Sign in to a server
+  auth logout                  Sign out
+  auth status                  Who you are, on which server
+  auth token                   Print the current token
+
+Repositories (forge help repo):
+  repo clone <repo>            Clone a repository
+  repo create <name>           Create a repository
+  repo list                    Repositories you can see
+  repo view [<repo>]           Description, README, stats
+  repo fork <repo>             Fork into your account
+  repo rename <new>            Rename
+  repo archive                 Make read-only
+  repo delete                  Delete (asks first)
+
+Branches (forge help branch):
+  branch list                  Branches with their last build
+  branch create <name>         Create from HEAD
+  branch delete <name>         Delete
+  branch protect <name>        Require reviews and checks
+  branch unprotect <name>      Remove protection
+  branch default <name>        Set the default branch
+
+Reviews (forge help pr):
+  pr create                    Open a review
+  pr list                      Open reviews
+  pr view <n>                  One review with checks
+  pr checkout <n>              Check out its branch
+  pr diff <n>                  Show the change
+  pr comment <n>               Add a comment
+  pr approve <n>               Approve
+  pr merge <n>                 Merge when checks pass
+  pr close <n>                 Close without merging
+
+Issues (forge help issue):
+  issue create                 Open an issue
+  issue list                   Open issues
+  issue view <n>               One issue
+  issue comment <n>            Add a comment
+  issue assign <n> <user>      Assign
+  issue label <n> <label>      Add a label
+  issue close <n>              Close
+
+Builds (forge help ci):
+  ci status                    Checks for this commit
+  ci watch                     Follow a running build
+  ci logs <run>                Print a build's log
+  ci rerun <run>               Run again
+  ci cancel <run>              Stop a build
+  ci artifacts <run>           Download outputs
+  ci lint                      Check the pipeline file
+
+Releases (forge help release):
+  release create <tag>         Draft a release
+  release list                 Releases
+  release view <tag>           Notes and assets
+  release upload <tag> <file>  Attach a file
+  release publish <tag>        Publish a draft
+  release delete <tag>         Delete
+
+Deployments (forge help deploy):
+  deploy create <env>          Deploy this commit
+  deploy list                  Recent deployments
+  deploy status <id>           Progress of one
+  deploy rollback <env>        Return to the previous
+  deploy promote <from> <to>   Move a build between envs
+  deploy logs <id>             Deployment log
+
+Secrets (forge help secret):
+  secret set <name>            Set from stdin
+  secret list                  Names only
+  secret delete <name>         Delete
+
+Settings (forge help config):
+  config get <key>             Read a setting
+  config set <key> <value>     Write a setting
+  config list                  All settings
+  config edit                  Open in your editor
+
+Topics: forge help topics    Everything: forge help all    JSON: forge help/json

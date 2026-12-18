@@ -22,6 +22,7 @@ build/
 !site/
 !examples/
 !embed/
+!scripts/
 !changelog-details/
 !docs/
 !docs/**
@@ -58,6 +59,8 @@ build/
 !docs/**
 !docs/**/*.adoc
 !docs/**/*.yml
+!docs/modules/ROOT/examples/**
+!scripts/*.ps1
 !.github/workflows/*.yml
 
 # Allow website source files

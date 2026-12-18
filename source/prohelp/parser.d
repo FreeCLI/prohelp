@@ -1,6 +1,6 @@
 module prohelp.parser;
 
-import std.stdio;
+import prohelp.termout;
 import std.string;
 import std.conv : to;
 import std.array;
@@ -103,6 +103,11 @@ public class LocaleInfo {
     string description;
 }
 
+public struct UsageRow {
+    string syntax;
+    string summary;
+}
+
 public class Command {
     string name;           // binary / invocation name
     string title;          // full application name (optional; defaults to name)
@@ -112,6 +117,10 @@ public class Command {
     string docsUrl;        // online documentation
     string issuesUrl;      // issue tracker entrypoint
     string issuesAiUrl;    // optional AI-prequalified report UI wrapping GitHub/etc.
+    string bareMode;       // "welcome" (default), "help", or "acts"
+    string copyright;      // optional copyright notice for `help info`
+    string license;        // optional SPDX/license name for `help info`
+    UsageRow[] usageLines; // optional root `usage` rows
     /// Version of the consuming program. Set by the host at build time
     /// (`InterceptConfig.withVersion(import("VERSION"))`), never authored in the schema.
     string appVersion;
@@ -121,10 +130,22 @@ public class Command {
     /// Parsed description when the schema body had markup. Plain `description` is unchanged.
     DocModel rootDoc;
 
-    // Recursive search through section path
+    string effectiveBareMode() const {
+        return bareMode.length ? bareMode.toLower() : "welcome";
+    }
+
+    // Recursive search through section path (falls back to commands topics)
     Section findSection(string[] path) {
         if (path.length == 0) return null;
-        return findSectionRecursive(sections, path);
+        auto direct = findSectionRecursive(sections, path);
+        if (direct !is null) return direct;
+        foreach (sec; sections) {
+            if (sec.listsCommands) {
+                auto found = findSectionRecursive(sec.subsections, path);
+                if (found !is null) return found;
+            }
+        }
+        return null;
     }
 
     private Section findSectionRecursive(Section[] list, string[] path) {
@@ -309,6 +330,15 @@ private Command parseHelpRoot(SchemaNode[] nodes, SchemaSyntax syntax, string so
             if (child.hasStr(0)) cmd.issuesUrl = child.str(0);
         } else if (child.name == "issues-ai" || child.name == "issues-ai-url" || child.name == "report") {
             if (child.hasStr(0)) cmd.issuesAiUrl = child.str(0);
+        } else if (child.name == "bare") {
+            if (child.hasStr(0)) cmd.bareMode = child.str(0).strip().toLower();
+        } else if (child.name == "copyright") {
+            if (child.hasStr(0)) cmd.copyright = child.str(0);
+        } else if (child.name == "license") {
+            if (child.hasStr(0)) cmd.license = child.str(0);
+        } else if (child.name == "usage") {
+            if (child.hasStr(0))
+                cmd.usageLines ~= UsageRow(child.str(0), child.hasStr(1) ? child.str(1) : "");
         } else if (child.name == "locale") {
             parseLocale(child, cmd);
         } else if (child.name == topicName) {
@@ -323,13 +353,6 @@ private Command parseHelpRoot(SchemaNode[] nodes, SchemaSyntax syntax, string so
     if (!cmd.title.length) cmd.title = cmd.name;
 
     applyConceptualOrder(cmd.sections);
-
-    // Check sliding-scale line budgets for Level 0
-    int rootLines = commandRootLineCount(cmd);
-    if (warnBudgets && rootLines > 20) {
-        stderr.writeln("prohelp warning: Level 0 root help page layout exceeds the 20-line single-screen budget (" ~
-            rootLines.to!string ~ " lines calculated). Consider merging categories or making sections inline.");
-    }
 
     return cmd;
 }
@@ -411,15 +434,6 @@ private void parseSection(SchemaNode secTag, Section sec, int level, bool warnBu
         } else {
             rejectWrongTopicName(child, syntax, sourceLabel);
         }
-    }
-
-    // Validate progressive line budgets for deeper sections
-    int calculatedLines = sec.calculateLineCount(level + 1);
-    int budget = sectionLineBudget(level + 1);
-    if (warnBudgets && calculatedLines > budget) {
-        stderr.writeln("prohelp warning: Section '" ~ sec.name ~ "' (Level " ~ 
-            (level + 1).to!string ~ ") exceeds its " ~ budget.to!string ~ 
-            "-line budget (" ~ calculatedLines.to!string ~ " lines calculated). Please organize into deeper subsections.");
     }
 }
 

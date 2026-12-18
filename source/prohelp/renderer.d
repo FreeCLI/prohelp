@@ -1,7 +1,7 @@
 module prohelp.renderer;
 
 import prohelp.optsyntax : displayFlags;
-import std.stdio;
+import prohelp.termout;
 import std.string;
 import std.conv;
 import std.array;

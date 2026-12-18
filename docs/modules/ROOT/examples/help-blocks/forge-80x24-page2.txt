@@ -1,0 +1,24 @@
+$ forge help 2
+forge 4.2.0 — help, page 2/6
+
+Repositories:
+  repo clone <repo>            Clone a repository
+  repo create <name>           Create a repository
+  repo list                    Repositories you can see
+  repo view [<repo>]           Description, README, stats
+  repo fork <repo>             Fork into your account
+  repo rename <new>            Rename
+  repo archive                 Make read-only
+  repo delete                  Delete (asks first)
+
+Branches:
+  branch list                  Branches with their last build
+  branch create <name>         Create from HEAD
+  branch delete <name>         Delete
+  branch protect <name>        Require reviews and checks
+  branch unprotect <name>      Remove protection
+  branch default <name>        Set the default branch
+
+Page 2/6. Type `forge help 3` to see the next page.
+✓ ProHelp is installed: `help forge` also works in this shell.
+$ 

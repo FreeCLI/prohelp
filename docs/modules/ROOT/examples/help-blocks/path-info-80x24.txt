@@ -1,0 +1,18 @@
+$ path help info
+path 0.3.9 — info
+
+Conformance:
+  ✓ This app complies with the FreeCLI specification at https://freecli.org
+  ✓ This app uses the ProHelp system available at https://prohelp.freecli.org
+  ✗ ProHelp is not installed. For a global `help` command, install ProHelp
+    from https://prohelp.freecli.org
+
+About:
+  Version            0.3.9
+  Copyright          (c) DevCentr. License: MIT
+  Home               https://devcentr.org
+  Repository         https://github.com/dev-centr/pathman
+  Issues             https://github.com/dev-centr/pathman/issues
+  Also installed as  pathman (for cmd.exe, Nushell, and scripts, where path is a
+                     built-in)
+$ 

@@ -1,0 +1,369 @@
+= Help blocks: a landing page, topics as documents, pages instead of culling
+:description: Design for prohelp's next static layout: a landing page that is the usage topic, in-depth topics that are never printed on it, a shared column formatter, literal page numbers as a fallback for large programs, and one help syntax.
+:page-status: active
+
+Status: *implemented in prohelp 0.8.0.* Layout, columns, paging, topics, info, and bare-run welcome screen are live in `prohelp.blocks` (`bare "welcome"` default, `bare "help"`, `bare "acts"`).
+
+Revision 3 (2026-12-14), updated for 0.8.0 (2026-12-18):
+
+* The landing page is the *usage topic*: identity, a topics pointer, usage, and every command. Topics are separate in-depth documents and never print on it (<<topics>>).
+* Compliance and metadata move to an `info` topic. The landing footer keeps only the line that says whether ProHelp is installed (<<info>>).
+* Culling is gone. A landing page taller than the window is split into numbered pages at section boundaries (<<paging>>).
+* Running the bare program shows a concise welcome screen by default (`bare "welcome"`), or the landing page (`bare "help"`), unless the author marks the program as one that acts with no input (`bare "acts"`) (<<bare>>).
+* One help syntax: `<cmd> help [topic/path]` to browse, `--help` or `-h` at the end of a command for that command (<<syntax>>). `?` is not a help trigger (<<question-mark>>).
+* A shared column formatter replaces hand-padded rows (<<formatter>>). Colors follow xref:help-colors.adoc[the help color design language].
+
+Revision 2 (00:42 the same day) stopped the interactive view from being a pager and stopped command groups from folding. Its reasons still hold and are kept in <<why-static>>.
+
+== Decisions
+
+. *The landing page is the usage topic.* `<cmd> help` (and `<cmd>` alone, <<bare>>) prints, in this order: identity, the topics pointer, usage, every command section, the footer.
+. *The command list is static.* Every section and every command prints, in the same order (`depends-on`), at every terminal size. Nothing folds and nothing is culled.
+. *Topics are documents.* A topic is an in-depth page, the depth of a man page, that a reader finds through `<cmd> help topics` and opens with `<cmd> help <topic>`. Topics never print on the landing page. Examples are a topic, listed last.
+. *Sections are labels inside a topic.* "Core PATH commands" is a section of the usage topic, not a topic. Section labels are grey.
+. *The footer is one line* on a normal landing page: whether ProHelp is installed. A page line is added only when the landing page is paged.
+. *Pages, not culling.* When the landing page is taller than the window, it is cut at section boundaries into numbered pages: "Page 1/3. Type `path help 2` to see the next page." Piped output and `help all` are never paged. Paging is a fallback for large programs, not a layout tool.
+. *prohelp never runs a pager* (`less`, `more`, `$PAGER`) and never opens the interactive view on its own. The interactive view is a TUI the reader enters on purpose (`<cmd> help/interact`).
+. *Fields, not strings.* Authors give a row as fields (command and arguments, description). The shared formatter lays out the columns; nobody pads by hand.
+. Output that is not a terminal (a pipe, a redirect, an agent) is never paged and never colored, and does not print the ProHelp line. JSON stays `help/json`.
+
+== The landing page
+
+----
+path 0.3.9 — Windows PATH management, overflow auto-shimming, and shim-aware lookup <1>
+For all help topics, type `path help topics`. Usage topic is printed below. <2>
+
+Usage: <3>
+  path <command> [args...]
+  path -- <cmd>             Shim-aware command lookup (same as path which <cmd>)
+  path <cmd>                Shorthand for path -- <cmd>
+
+Core PATH commands: <4>
+  view                      List every Registry PATH entry with its priority
+  ...
+
+✗ ProHelp is not installed. For a global `help` command, install ProHelp from https://prohelp.freecli.org <5>
+----
+<1> Identity: name, the host's version (`withVersion`), description. Up to two lines; a longer description is cut with `…` and is in full in `help info` and in piped output. No copyright, alias, or URL lines.
+<2> The topics pointer, in the header, in Ryan's words. `<command>` is replaced by the name the program was run as. It stays in the header so a reader knows at once that there are other topics and that this page is one of them.
+<3> Usage: the `usage` rows of the root. Short by rule (`prohelp check` warns above four rows).
+<4> Command sections, every one, in conceptual order. A row is the command and its arguments on the left and the description on the right. Arguments come from the command's usage line; authors do not write them twice.
+<5> The footer: the ProHelp line only (<<info>>). It is not printed when stdout is not a terminal.
+
+The root lists commands two levels down (`group command`). A deeper command shows as its parent with `…` in its arguments (`deploy target …`), and `<cmd> deploy target --help` lists the rest. That depends on the tree, not the screen.
+
+The flags of one command (`extend sync --mode`, `--threshold`) do not print on the landing page. They are on that command's own page (`path extend sync --help`), indented under it.
+
+=== A program run under another name
+
+pathman installs one binary under two names: `path` for interactive shells and `pathman` where `path` is a shell built-in (cmd.exe, Nushell). Help uses the name it was run as everywhere (`pathman help topics`). When it was run under the long name and the short one works in this shell, one line after the identity suggests it: "Use `path` instead of `pathman` for easier typing." Run as `path`, that line never prints. The fact that both names exist is in `help info`.
+
+[[topics]]
+== Topics
+
+`<cmd> help topics` lists every topic with a one-line summary:
+
+* `usage` first: the landing page itself, so the list is complete.
+* The program's own documents next, in conceptual order. A command section may have a topic of the same name with the long explanation (`path help extend`: how overflow shimming works, thresholds, scopes, conflicts).
+* Then the built-ins: `environment` and `exit-codes` when declared, `compatibility`, `info`.
+* `examples` last. Wherever both appear (this list, `help all`, a command's own page, piped output), examples come after topics.
+
+The topic list ends with the open hint and, on a terminal, the one line that names the interactive browser: "Interactive browser (takes over the terminal): path help/interact". That line is no longer on the landing page.
+
+A topic page prints in full, however tall, and is paged by the same rule as the landing page (<<paging>>), at its section boundaries.
+
+This is what man pages were for. They failed because nobody found them: `man` was a separate program with its own installer and its own paths, and `--help` never said a man page existed. Topics are found the same way as commands, from the program itself, and every landing page names them in its second line.
+
+[[info]]
+== The info topic and the ✓ marks
+
+`<cmd> help info` replaces the revision 2 `about` topic (one built-in, not two). It holds:
+
+* *Conformance.* "✓ This app complies with the FreeCLI specification at https://freecli.org" certifies that the program conforms to the FreeCLI specification (SOS syntax, CLI Help, CLI Dispatch). The build records the result of `prohelp check --strict` and of the CLI Dispatch rows that can run at build time; prohelp does not re-check at run time. Without that record the line reads "✗ This app has not been checked against the FreeCLI specification". The spec name is not final: if it becomes ProCLI, the line becomes "…the ProCLI specification at https://procli.dev".
+* "✓ This app uses the ProHelp system available at https://prohelp.freecli.org".
+* *ProHelp detection.* "✓ ProHelp is installed: `help path` also works in this shell." or "✗ ProHelp is not installed. For a global `help` command, install ProHelp from https://prohelp.freecli.org". This is the same line as the landing footer, so a ✓ there certifies that prohelp's `help` command was detected. It replaces the yellow notice on stderr.
+* *About.* Version, copyright and license, home page, repository, issues, other names the binary is installed under, the full description, and the locale (🌐).
+
+The marks are U+2713 and U+2717, not the emoji ✔️ and ❌: those are two columns wide in some terminals and one in others, and conhost draws some emoji as a box. In piped output they become `yes:` and `no:`.
+
+[[bare]]
+== Running the bare program
+
+`<cmd>` with no arguments shows a concise welcome screen by default (`bare "welcome"`): title, version, summary, description, Quick start examples, pointers to `<cmd> help` / `<cmd> help topics` / `<cmd> help/interact` / `<cmd> --help`, and ProHelp install status. Tools that prefer the full landing page on bare run set `bare "help"`.
+
+The exception is a program designed to act on the current state of the system with no input, as `ls` lists the current folder or a REPL starts. Its author declares that in the help file (`bare "acts"`), and the bare program keeps doing its job. `prohelp check` lists the declaration so it is a visible choice, not an accident of the host's argument parsing.
+
+[[paging]]
+== Pages for large programs
+
+When the landing page (or a topic page) is taller than the window, prohelp cuts it into numbered pages and prints the requested one:
+
+----
+budget = terminal height - 2        (the command line above, the next prompt below)
+width  = min(terminal width, 100)
+
+1. Lay out the whole page.
+2. If it fits the budget, print it, with no page line. This is the normal case.
+3. Otherwise cut it into pages, greedily, at section boundaries only.
+   Page 1 always holds the identity, the topics pointer, and usage.
+   Later pages open with one line: "<name> <version> — help, page 2/5".
+4. A section taller than a whole page is never split: it gets a page to
+   itself, and that page is taller than the window (the top scrolls).
+5. The footer of each page: "Page 1/3. Type `path help 2` to see the next page."
+   On the last: "Page 3/3 (last). Type `path help 1` for the first page."
+   Then the ProHelp line.
+----
+
+* `<cmd> help <n>` prints page _n_ of the landing page, and `<cmd> help <topic> <n>` page _n_ of a topic. The page number is always the last token. Topic names may not be all digits, so a number never collides with a topic (`prohelp check` enforces it). A page number past the end prints the last page.
+* *Not paged:* piped or redirected output, `help all`, `help/json`, and any window where the page fits.
+* No key is read and nothing takes over the terminal. Each page is a separate, static command; the next prompt follows it.
+* *Why section boundaries.* A page that ends in the middle of "Extended PATH" makes the reader assemble one group from two commands. Whole sections keep each group readable on its own, at the cost of some short pages.
+
+*The tradeoff.* Page contents depend on the window height. `path help 2` at 80x24 is "Extended PATH"; in a 30-row window the same command shows a different cut, and at 120x40 there is no page 2 at all (`help 2` then prints the whole page). A page number written in a tutorial or a chat is therefore not a stable address. Stable addresses are topic paths (`path help extend`), and the page line names the next command rather than describing what is on it. In the mocks, `path` at 80x24 needs three pages and the invented 60-command `forge` needs six; at 120x40 `path` fits on one screen and `forge` needs three.
+
+Withdrawn: the explicit `help/brief` names-only listing (a revision 2 open question). Paging covers the small-window case without a second presentation of the same sections. It can come back if paging proves annoying.
+
+[[syntax]]
+== Help syntax
+
+Two patterns, one per job:
+
+[cols="1,2,2",options="header"]
+|===
+|Pattern |Job |Rule
+
+|`<cmd> help [topic/path] [n]`
+|Browse before committing to a command
+|`help` is special *only as the first word after the program* (a bare-word node, CH-2). Path segments are separated by `/` or spaces (`path help extend/sync` is `path help extend sync`).
+
+|`<cmd> <command...> --help` or `-h`
+|Help for the command just typed
+|A modifier at the end of the command (CH-1, extended to subcommands). Shells color it as a flag, which matches what it does: it turns the command into "explain yourself".
+|===
+
+* *A trailing bare `help` is data.* `path add help` adds a folder named `help`; `git commit -m help` commits with the message "help". Special-casing a trailing `help` in the parser would make a real argument named `help` impossible to pass, and the existing escape (`./help`) works for files, not for messages or package names. A command that takes no arguments MAY declare `help` as a node under it (CH-2 allows that), but prohelp does not do it by default.
+* `<cmd> help <command>` and `<cmd> <command> --help` print the same page.
+* Modes attach with `/`: `help/interact`, `help/json`, and `--help/interact` on the modifier (NS-15 allows `/` nesting on long options). `-h` takes no mode (CH-27: Git Bash rewrites `-h/i`).
+* `help/text` and `-help/text` are removed: static is the only behavior. In 0.7 they print the same output plus one stderr line; 0.8 drops them.
+
+[[single-dash-help]]
+=== Single-dash `-help`
+
+Recommendation: stop *teaching* `-help`. Help, docs, examples, completions, and footers show `help`, `--help`, and `-h`. A one-dash long word reads as a bundle of short options (`-h -e -l -p`) to anyone who learned GNU tools, which is the habit NS-15 builds on.
+
+What the specification says today (checked 2026-12-14 in FreeCLI/docs `concept-command-namespace.adoc` and `standard-cli-help.adoc`):
+
+* *NS-15 (decided 2026-12-12)* accepts `-long` with one dash for any declared long name, "for people used to PowerShell and Go", and says "`-version` and `-help` with one dash stay valid aliases".
+* *CH-1* says a conforming tool MUST print help when its first argument is `--help`, `-help` or `-h`.
+* *CH-27 (decided 2026-12-05)* spells the modes `help/i`, `help/interact`, `-help/i`, `-help/interact`, and so on. It does not list `--help/interact`, although NS-15's `/` nesting on long options allows it.
+
+So dropping `-help` *as input* would contradict two decided rules. This page proposes the smaller change: keep accepting `-help` and `-help/...` silently (no warning, so scripts keep working), and teach `help/interact` (browsing) and `--help/interact` (modifier) instead of `-help/interact`. The spec change that needs Ryan's decision: add `--help/<mode>` to CH-27's list, and change its examples from `git commit -help/i` to `git commit --help/i`. Removing `-help` from CH-1 and NS-15 entirely is the larger option, listed in the open questions.
+
+[[question-mark]]
+=== `?` and `-?`
+
+Recommendation: `?` and `-?` are not help triggers, and help and docs never show them.
+
+*What the specification says.* CH-3 still reads "a conforming tool SHOULD accept `?` as a help trigger, and MAY accept `-?`", with a note that Ryan is leaning toward abandoning `?`; CH-4 lists `?` and `-?` among the triggers nothing may shadow. prohelp already went further: 0.4.0 removed bare `?` and `--?`, and `prohelp check` (0.5.0) fails on examples that use bare `?`. The spec and the library disagree; this page proposes that CH-3 turn the leaning into a decision.
+
+*Why `path view ?` works on Ryan's desktop* (tested 2026-12-14 in pwsh 7.7.1 and Windows PowerShell 5.1, each with and without its profile). There is no shell patch. Two plain facts combine:
+
+. PowerShell on Windows does not expand wildcards in arguments to native programs, and neither does cmd.exe. `?` reaches `path.exe` (`C:\Users\rjamd\.local\bin\path.exe`) as the literal character, even in a folder that holds a one-character file named `a`. The D runtime does not expand it either.
+. pathman's own parser (`source/app.d`) treats `?` *anywhere* in the arguments as a help trigger, next to `help`, `--help` and `-h`.
+
+The profiles were checked. The pwsh profile's only argument rewriting is the coreutils `PSConsoleHostReadLine` hook, which acts only on coreutils command names; the two `profile.ps1` files hold pathman's `where` patch. None touches `?`.
+
+*Where it breaks:*
+
+* *Git Bash on the same desktop:* in a folder holding a file named `a`, `path view ?` ran `path view a` and printed the PATH table instead of help (tested). With no one-character file it passes `?` through, so the result depends on the folder. With `failglob` set, bash refuses the command (tested: "no match: ?").
+* *zsh* (the macOS default) refuses by default with "no matches found". *fish* errors on an unmatched wildcard. *pwsh on Linux and macOS* expands unquoted wildcards for native programs. (Documented behavior; not tested here.)
+* `-?` has the same problem: it matches two-character file names that start with `-`.
+* *`?` as a command* cannot work in PowerShell: it is the built-in alias for `Where-Object` (tested: `?` alone fails with "missing mandatory parameters: Property").
+
+*The risk of relying on it everywhere.* The behavior comes from the shell, not the program, so nothing installed with the program can fix it. Making it reliable would take a patch in every user's shell (`noglob` aliases in zsh, abbreviations in fish, a `PSConsoleHostReadLine` rewrite in pwsh), and a reader who learned `?` on one machine gets the wrong command, not an error, on the next. The conservative policy stands. pathman's `?` handling and its footer line "Append '?' or '--help' to any command for details" should go when pathman moves to prohelp.
+
+[[formatter]]
+== The column formatter
+
+One formatter lays out every two-column list (usage, command sections, topic lists, flags, info rows):
+
+* Input is fields: left (the command and its arguments) and right (the description). Authors and hosts never pad with spaces.
+* Two columns, indented two spaces. One column width is shared by every section on the page, so descriptions line up down the whole screen: `column = min(widest left cell, 42% of width)`.
+* *A left cell wider than the column puts its description on the next line*, starting at the description column. The command is never wrapped mid-token and never cut.
+* A description longer than its column wraps at word boundaries and continues at the description column.
+* Below 50 columns, or when the description column would be narrower than 20, every description goes under its command, indented six. Descriptions are never dropped.
+* The flags of a command (on its own page) are rows one level deeper, indented four more, laid out by the same formatter with their own shared column.
+* Width is measured in display columns (East Asian Wide and emoji count 2; a grapheme cluster counts once).
+
+This fixes the hand-written pathman row `pathman                  Show the welcome overview`, whose spaces were counted for a different label.
+
+== Color
+
+Roles and colors are in xref:help-colors.adoc[Help colors: a design language]. Layout never depends on color, and `NO_COLOR` or `TERM=dumb` turn it off.
+
+== Output that is not a terminal
+
+When stdout is not a terminal (a pipe, a redirect, a CI log, an agent capturing output):
+
+* nothing is paged; the whole landing page prints;
+* no color, no cursor control, no hyperlinks, no ProHelp line;
+* ASCII punctuation (`-`, `...`, `yes:`/`no:`) unless `PROHELP_UNICODE=1`;
+* each section label carries its path, `Repositories (forge help repo):`, so an agent can drill down without guessing;
+* the width is `COLUMNS` when set, else 100;
+* the last line is `Topics: forge help topics    Everything: forge help all    JSON: forge help/json`.
+
+Topic bodies are not in the landing dump; `help all` and `help/json` include them, with examples last.
+
+[[why-static]]
+== Why the command list is static (from revision 2)
+
+* *A static print should not behave like an interface.* Help that changes shape with the window is a small UI whose state the reader cannot see. A reader who learned "`extend` is the second section" on a wide monitor must find the same thing on a laptop.
+* *Scrollback is a pager every terminal already has,* and a pager that grabs the keyboard for static text is the risky part.
+
+Revision 3 keeps both rules and adds one: when the window is too small, *cut between sections and say so*, rather than hide anything. Revision 2 culled the topic list and examples to make room; revision 3 takes them off the landing page entirely, so there is nothing left to cull.
+
+== Author hints
+
+* `bare "help"` (default) or `bare "acts"` on the root (<<bare>>).
+* `inline true` on a nested group: list its children in the parent's page.
+
+There is no `keep`, `fold`, priority number, width, or "pin to top". `keep` existed to protect a block from culling, and nothing is culled now. Order is the conceptual order the schema already declares.
+
+[[failure-modes]]
+== Failure modes
+
+[cols="1,3",options="header"]
+|===
+|Situation |What the design does
+
+|Pipe or redirect
+|The whole landing page, plain, no paging, paths in section labels.
+
+|Agents and scripts
+|Same as a pipe; stable order and labels; `help/json` is the machine contract; nothing waits for a key; usage errors exit 2 on stderr, help exits 0 on stdout.
+
+|Commands taller than the window
+|Paged at section boundaries; the footer names the command for the next page. A single section taller than the window gets its own page and scrolls.
+
+|A page number from another window size
+|Prints that page for the current window, which may be a different cut; a number past the end prints the last page. Topic paths are the stable addresses.
+
+|A reader expecting the same screen everywhere
+|Same sections, same commands, same order at every size. Only the page cut changes, and the footer says so.
+
+|A reader who never knew topics existed
+|The second line of every landing page says how to list them.
+
+|A trailing `help` meant as data
+|It is data (`path add help`). Help for a command is `--help` or `-h` at the end, or `<cmd> help <command>`.
+
+|Narrow terminal
+|Rows stack below 50 columns; no line is wider than the terminal except a single token longer than the width.
+
+|Unknown size (SSH without a pty, Emacs shell, CI)
+|`COLUMNS` and `LINES` when set; otherwise treated as not a terminal.
+
+|NO_COLOR, TERM=dumb, FORCE_COLOR / CLICOLOR_FORCE
+|`NO_COLOR` (any value) and `TERM=dumb` turn color off; `FORCE_COLOR` turns it on in a pipe. Layout never depends on color.
+
+|Light and dark themes
+|Only the 16 palette colors the terminal theme defines, never a fixed RGB value or a background. Faint and grey never carry meaning alone.
+
+|Screen readers
+|No box glyphs; labels are words with a colon; no cursor movement; nothing grabs focus. `PROHELP_ASCII=1` removes the remaining glyphs.
+
+|Very long command signature
+|The description drops to the next line at the description column.
+
+|CJK, emoji, ambiguous widths
+|Measured in display columns; East Asian Ambiguous glyphs count 2 in zh, ja, and ko, where prohelp uses the ASCII forms.
+
+|Windows code pages
+|In a console prohelp writes with WriteConsoleW; in a pipe it writes UTF-8 and uses ASCII punctuation, so PowerShell 5.1 cannot mojibake it.
+
+|Snapshot tests
+|Deterministic with `COLUMNS`/`LINES` and a non-terminal stdout; the layout prototype produces the same lines.
+|===
+
+== Mocks
+
+Generated by `gen-mocks.js` with `layout-prototype.js` and `mock-data.js` (in this page's examples). `path`'s command set comes from `path --help` 0.3.9 with Ryan's edits. The forge client is invented: 60 commands in 10 groups. Each mock shows the command line, the output, and the next prompt. Colors are not shown.
+
+=== path (pathman)
+
+.120x40: fits, no page line
+....
+include::example$help-blocks/path-120x40.txt[]
+....
+
+.80x24: three pages
+....
+include::example$help-blocks/path-80x24-page1.txt[]
+....
+
+....
+include::example$help-blocks/path-80x24-page2.txt[]
+....
+
+....
+include::example$help-blocks/path-80x24-page3.txt[]
+....
+
+.path help topics
+....
+include::example$help-blocks/path-topics-80x24.txt[]
+....
+
+.path help info
+....
+include::example$help-blocks/path-info-80x24.txt[]
+....
+
+=== libtoolbox
+
+.80x24
+....
+include::example$help-blocks/libtoolbox-80x24.txt[]
+....
+
+.120x40
+....
+include::example$help-blocks/libtoolbox-120x40.txt[]
+....
+
+=== forge (large, invented)
+
+.80x24, pages 1 and 2 of 6
+....
+include::example$help-blocks/forge-80x24-page1.txt[]
+....
+
+....
+include::example$help-blocks/forge-80x24-page2.txt[]
+....
+
+.120x40, page 1 of 3
+....
+include::example$help-blocks/forge-120x40-page1.txt[]
+....
+
+.Piped (`forge | more`, `forge > help.txt`, an agent)
+....
+include::example$help-blocks/forge-piped.txt[]
+....
+
+== Open questions for Ryan
+
+. *Topics pointer wording:* the mocks put the program's name where you wrote `<command>` ("type `path help topics`"). Keep the literal placeholder instead?
+. *`info` or `compliance`:* one `info` topic (conformance plus metadata, replacing `about`), or a separate `compliance` topic?
+. *`-help`:* teach `--help` and keep accepting `-help` silently (this page), or amend CH-1 and NS-15 to drop the one-dash form? Either way, add `--help/<mode>` to CH-27?
+. *`?`:* turn CH-3's leaning into a decision (drop `?` and `-?` from CH-3 and CH-4)?
+. *Page numbers:* `<cmd> help 2` (your proposal) reserves all-digit topic names. Fine, or prefer `<cmd> help page/2`?
+. *Spec name in the ✓ line:* FreeCLI until the ProCLI decision, then switch?
+
+== Implementation notes (later)
+
+* The parser and the `Command` tree stay as they are. A new `prohelp.blocks` module builds the landing page, topics list, and info page from the tree, runs the formatter, and paginates. `renderSectionBox` stays for `help/pane` until the interactive view no longer needs it.
+* The formatter belongs in termout (the proposed leaf library), so hosts that print their own tables use it too.
+* `prohelp check` gains: usage longer than four rows, a section with no summary, a section with more than about 15 commands, an all-digit topic name, and a `bare` value other than `help` or `acts`.
+* The width function needs grapheme clusters and the ambiguous-width rule; 0.6.0 counts code points with a wide-range table.

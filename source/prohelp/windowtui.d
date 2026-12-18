@@ -13,7 +13,7 @@ import prohelp.tuiinput;
 import std.algorithm : canFind, max, min;
 import std.array;
 import std.conv : to;
-import std.stdio;
+import prohelp.termout;
 import std.string;
 
 /**

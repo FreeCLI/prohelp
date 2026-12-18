@@ -6,9 +6,13 @@ This project maintains a structured release history with links to detailed relea
 
 ---
 
+## 2026-12-18
+
+0.8.0. [Unboxed Help Blocks, Bare-Run Welcome Screen, Help Colors, and Console-Safe Output](changelog-details/2026-12-18%20-%20help-blocks-welcome-termout-0.8.0.md): replaces boxed static help with the flat column-aligned Help Blocks layout, 16-color SGR roles, section-boundary paging (`help <n>`), built-in `help topics` and `help info` pages, and a concise bare-run welcome screen (`bare "welcome"` default, `bare "help"`, `bare "acts"`). Integrates [`prohelp.termout`](changelog-details/2026-12-13%20-%20console-safe-output.md) (`WriteConsoleW` on Windows consoles, raw UTF-8 elsewhere, no console code-page changes), adds `prohelp --version`, updates `dub.json` to `kdl ~>0.2.1`, and adds `.github/workflows/publish-dub.yml`.
+
 ## 2026-12-14
 
-0.7.0 (unreleased). [KDL help schemas](changelog-details/2026-12-14%20-%20kdl-help-0.7.0.md): prohelp reads `help.kdl` (KDL 2, through the `kdl` package from dlang-supplemental/kdl-d), and a topic is a `topic` node. `help.kdl` is preferred wherever prohelp looks for a schema; `help.sdl` still loads with `section` and is deprecated. New `prohelp migrate` converts SDL to KDL and proves the result loads as the same help before writing. `prohelp init` writes KDL; `prohelp fill` edits KDL or SDL and now keeps `kind` and `depends-on`. `check`, `fill`, and `init` print one deprecation line on stderr for an SDL file; programs showing help never do. `-help/json` lists children under `topics`, with `sections` kept as a deprecated copy. The reusable `check-schema.yml` picks `help.kdl`, then `help.sdl`, when `schema-path` is empty. Prohelp's own help and the `tar` and `incomplete` examples are now KDL.
+0.7.0. [KDL help schemas](changelog-details/2026-12-14%20-%20kdl-help-0.7.0.md): prohelp reads `help.kdl` (KDL 2, through the `kdl` package from dlang-supplemental/kdl-d), and a topic is a `topic` node. `help.kdl` is preferred wherever prohelp looks for a schema; `help.sdl` still loads with `section` and is deprecated. New `prohelp migrate` converts SDL to KDL and proves the result loads as the same help before writing. `prohelp init` writes KDL; `prohelp fill` edits KDL or SDL and now keeps `kind` and `depends-on`. `check`, `fill`, and `init` print one deprecation line on stderr for an SDL file; programs showing help never do. `-help/json` lists children under `topics`, with `sections` kept as a deprecated copy. The reusable `check-schema.yml` picks `help.kdl`, then `help.sdl`, when `schema-path` is empty. Prohelp's own help and the `tar` and `incomplete` examples are now KDL.
 
 ## 2026-12-13
 

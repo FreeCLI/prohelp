@@ -1,0 +1,17 @@
+$ forge help 6
+forge 4.2.0 — help, page 6/6
+
+Secrets:
+  secret set <name>            Set from stdin
+  secret list                  Names only
+  secret delete <name>         Delete
+
+Settings:
+  config get <key>             Read a setting
+  config set <key> <value>     Write a setting
+  config list                  All settings
+  config edit                  Open in your editor
+
+Page 6/6 (last). Type `forge help 1` for the first page.
+✓ ProHelp is installed: `help forge` also works in this shell.
+$ 

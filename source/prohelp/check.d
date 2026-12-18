@@ -5,7 +5,7 @@ import std.array;
 import std.conv : to;
 import std.file;
 import std.path;
-import std.stdio;
+import prohelp.termout;
 import std.string;
 import prohelp.config;
 import prohelp.console;
@@ -109,6 +109,14 @@ void checkCommand(ref CheckReport report, Command cmd) {
         add(report, FindingLevel.warning, "command",
             "`docs` points at the repository, so help hides it; set it to a docs page (for example docs.freecli.org/<tool>/) or remove it");
 
+    if (cmd.bareMode.length && !["welcome", "help", "acts"].canFind(cmd.bareMode.toLower()))
+        add(report, FindingLevel.error, "command",
+            "bare must be \"welcome\", \"help\", or \"acts\" (got '" ~ cmd.bareMode ~ "')");
+
+    if (cmd.usageLines.length > 4)
+        add(report, FindingLevel.warning, "command",
+            "usage has more than 4 rows (" ~ cmd.usageLines.length.to!string ~ "); keep root usage concise");
+
     if (!cmd.sections.length)
         add(report, FindingLevel.warning, "command",
             "no topics — readers cannot drill into help");
@@ -129,14 +137,8 @@ void checkCommand(ref CheckReport report, Command cmd) {
     }
     checkOrder(cmd.sections, "");
 
-    int rootLines = commandRootLineCount(cmd);
-    if (rootLines > 20) {
-        add(report, FindingLevel.warning, "command",
-            "level 0 layout exceeds the 20-line budget (" ~ rootLines.to!string ~ " lines)");
-    } else {
-        add(report, FindingLevel.info, "command",
-            "level 0 layout " ~ rootLines.to!string ~ "/20 lines");
-    }
+    add(report, FindingLevel.info, "command",
+        "bare mode: " ~ cmd.effectiveBareMode());
 
     foreach (lang, loc; cmd.locales) {
         auto where = "locale '" ~ lang ~ "'";
@@ -189,8 +191,18 @@ void checkOptionSyntax(ref CheckReport report, Command cmd) {
             ~ "' is read as a bundle of declared short options");
 }
 
+private bool isAllDigits(string s) {
+    if (!s.length) return false;
+    foreach (c; s)
+        if (c < '0' || c > '9') return false;
+    return true;
+}
+
 private void walkSection(ref CheckReport report, Section sec, string path, int displayLevel) {
     auto where = "topic '" ~ path ~ "'";
+    if (isAllDigits(sec.name))
+        add(report, FindingLevel.error, where,
+            "topic name cannot be all digits (reserved for page numbers)");
     if (looksEmpty(sec.summary))
         add(report, FindingLevel.warning, where, "summary is empty");
 
@@ -217,12 +229,9 @@ private void walkSection(ref CheckReport report, Section sec, string path, int d
                 "example #" ~ (i + 1).to!string ~ " has no command string");
     }
 
-    int lines = sec.calculateLineCount(displayLevel);
-    int budget = sectionLineBudget(displayLevel);
-    if (lines > budget) {
+    if (sec.listsCommands && sec.subsections.length > 15) {
         add(report, FindingLevel.warning, where,
-            "exceeds the " ~ budget.to!string ~ "-line budget (" ~
-            lines.to!string ~ " lines)");
+            "lists " ~ sec.subsections.length.to!string ~ " direct commands; consider grouping into sub-topics (target <= 15)");
     }
 
     foreach (sub; sec.subsections)

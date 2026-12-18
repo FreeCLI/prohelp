@@ -1,0 +1,35 @@
+$ forge
+forge 4.2.0 — One command line for repositories, reviews, builds, releases, and deployments on a
+Forge server
+For all help topics, type `forge help topics`. Usage topic is printed below.
+
+Usage:
+  forge <command> [options]    Most commands act on the repository in the current folder
+
+Sign-in:
+  auth login                   Sign in to a server
+  auth logout                  Sign out
+  auth status                  Who you are, on which server
+  auth token                   Print the current token
+
+Repositories:
+  repo clone <repo>            Clone a repository
+  repo create <name>           Create a repository
+  repo list                    Repositories you can see
+  repo view [<repo>]           Description, README, stats
+  repo fork <repo>             Fork into your account
+  repo rename <new>            Rename
+  repo archive                 Make read-only
+  repo delete                  Delete (asks first)
+
+Branches:
+  branch list                  Branches with their last build
+  branch create <name>         Create from HEAD
+  branch delete <name>         Delete
+  branch protect <name>        Require reviews and checks
+  branch unprotect <name>      Remove protection
+  branch default <name>        Set the default branch
+
+Page 1/3. Type `forge help 2` to see the next page.
+✓ ProHelp is installed: `help forge` also works in this shell.
+$ 

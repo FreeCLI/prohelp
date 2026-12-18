@@ -3,7 +3,7 @@ module app;
 import std.array;
 import std.algorithm;
 import std.string;
-import std.stdio;
+import prohelp.termout;
 import prohelp.check;
 import prohelp.migrate;
 import prohelp.config;
@@ -53,7 +53,9 @@ private InterceptConfig parseCliConfig(ref string[] args) {
 
     if (!config.isConfigured) {
         version (ProhelpExecutable) {
-            config = InterceptConfig.fromContent(embeddedHelpKdl, "help.kdl").withVersion(prohelpVersion);
+            config = InterceptConfig.fromContent(embeddedHelpKdl, "help.kdl")
+                .withVersion(prohelpVersion)
+                .withConformance(true);
         } else {
             config = InterceptConfig.cwdDefault();
         }
@@ -66,6 +68,15 @@ void main(string[] argv) {
     string[] args = argv.dup;
     string program = args.length > 0 ? args[0] : "prohelp";
     string[] tail = args.length > 1 ? args[1 .. $].dup : [];
+
+    if (tail.length == 1 && (tail[0] == "--version" || tail[0] == "-V" || tail[0] == "version")) {
+        version (ProhelpExecutable) {
+            writeln("prohelp ", prohelpVersion.strip());
+        } else {
+            writeln("prohelp");
+        }
+        return;
+    }
 
     if (tail.length && tail[0] == "wrapper") {
         import core.stdc.stdlib : exit;
@@ -108,22 +119,23 @@ void main(string[] argv) {
         return;
     }
 
+    string progLabel = config.schemaPath.length ? "" : program;
     string[] helpArgs;
     if (tail.length == 0) {
-        helpArgs = [program, "-help"];
+        helpArgs = [progLabel];
     } else if (isHelpInvocation([program] ~ tail)) {
-        helpArgs = [program] ~ tail;
+        helpArgs = [progLabel] ~ tail;
     } else {
         stderr.writeln("prohelp error: Unrecognized arguments.");
-        stderr.writeln("Run 'prohelp -help' for built-in help, or:");
+        stderr.writeln("Run 'prohelp --help' for built-in help, or:");
         stderr.writeln("  prohelp init [--name myapp] [--fill]");
         stderr.writeln("  prohelp fill [help.kdl]");
         stderr.writeln("  prohelp check [help.kdl] [--strict]");
         stderr.writeln("  prohelp migrate [help.sdl] [--output help.kdl] [--force]");
         stderr.writeln("  prohelp wrapper install");
         stderr.writeln("  prohelp --as-help <command>");
-        stderr.writeln("  prohelp path/to/help.kdl -help");
-        stderr.writeln("  prohelp path/to/help.md -help");
+        stderr.writeln("  prohelp path/to/help.kdl --help");
+        stderr.writeln("  prohelp path/to/help.md --help");
         return;
     }
 

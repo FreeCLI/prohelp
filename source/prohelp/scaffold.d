@@ -5,7 +5,8 @@ import std.array;
 import std.conv : to;
 import std.file;
 import std.path;
-import std.stdio;
+import std.stdio : readln;
+import prohelp.termout;
 import std.string;
 import prohelp.check;
 import prohelp.config;
@@ -41,6 +42,21 @@ string emitHelpSdl(Command cmd) {
     field("issues", cmd.issuesUrl);
     if (cmd.issuesAiUrl.length)
         field("issues-ai", cmd.issuesAiUrl);
+    if (cmd.bareMode.length)
+        field("bare", cmd.bareMode);
+    if (cmd.copyright.length)
+        field("copyright", cmd.copyright);
+    if (cmd.license.length)
+        field("license", cmd.license);
+    foreach (u; cmd.usageLines) {
+        sb.put("    usage ");
+        sb.put(sdlQuote(u.syntax));
+        if (u.summary.length) {
+            sb.put(" ");
+            sb.put(sdlQuote(u.summary));
+        }
+        sb.put("\n");
+    }
     sb.put("\n");
 
     auto langs = cmd.locales.keys.array;
@@ -227,6 +243,18 @@ SchemaNode[] commandToKdlNodes(Command cmd) {
     root.children ~= leaf("issues", cmd.issuesUrl);
     if (cmd.issuesAiUrl.length)
         root.children ~= leaf("issues-ai", cmd.issuesAiUrl);
+    if (cmd.bareMode.length)
+        root.children ~= leaf("bare", cmd.bareMode);
+    if (cmd.copyright.length)
+        root.children ~= leaf("copyright", cmd.copyright);
+    if (cmd.license.length)
+        root.children ~= leaf("license", cmd.license);
+    foreach (u; cmd.usageLines) {
+        if (u.summary.length)
+            root.children ~= leaf("usage", u.syntax, u.summary);
+        else
+            root.children ~= leaf("usage", u.syntax);
+    }
     auto langs = cmd.locales.keys.array;
     langs.sort();
     foreach (lang; langs) {
@@ -266,7 +294,7 @@ Command starterCommand(string name) {
     usage.content = cmd.name ~ " [options]";
     auto ex = new Example();
     ex.title = "Show progressive help";
-    ex.command = cmd.name ~ " -help";
+    ex.command = cmd.name ~ " --help";
     usage.examples ~= ex;
     cmd.sections ~= usage;
     return cmd;
@@ -406,7 +434,7 @@ private void fillInteractive(Command cmd) {
         if (!sec.examples.length && promptYes("  add an example?", true)) {
             auto ex = new Example();
             ex.title = prompt("  example title", "Show progressive help");
-            ex.command = prompt("  example command", cmd.name ~ " -help");
+            ex.command = prompt("  example command", cmd.name ~ " --help");
             sec.examples ~= ex;
         }
     }
@@ -508,7 +536,7 @@ int runFillCommand(string[] args) {
     std.file.write(path, emitHelpSchema(cmd, path));
     writeln("Updated ", path);
     writeln("Check it:  prohelp check ", path);
-    writeln("Preview:   prohelp ", path, " ?");
+    writeln("Preview:   prohelp ", path, " --help");
     return 0;
 }
 

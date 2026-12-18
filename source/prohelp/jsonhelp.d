@@ -34,6 +34,11 @@ string renderHelpJson(Command cmd, string[] path, string localeCode) {
     putField(buf, "title", cmd.title.length ? cmd.title : cmd.name, false);
     if (cmd.appVersion.length)
         putField(buf, "version", cmd.appVersion, false);
+    putField(buf, "bare", cmd.effectiveBareMode(), false);
+    if (cmd.copyright.length)
+        putField(buf, "copyright", cmd.copyright, false);
+    if (cmd.license.length)
+        putField(buf, "license", cmd.license, false);
     putField(buf, "summary", summary, false);
     putField(buf, "description", description, false);
     putField(buf, "homepage", cmd.homepage, false);

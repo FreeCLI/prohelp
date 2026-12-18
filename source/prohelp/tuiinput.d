@@ -2,7 +2,7 @@ module prohelp.tuiinput;
 
 import prohelp.console;
 
-import std.stdio;
+import prohelp.termout;
 
 version (Windows) {
     import core.sys.windows.windows;

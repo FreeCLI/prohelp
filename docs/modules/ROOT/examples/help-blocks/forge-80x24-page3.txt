@@ -1,0 +1,17 @@
+$ forge help 3
+forge 4.2.0 — help, page 3/6
+
+Reviews:
+  pr create                    Open a review
+  pr list                      Open reviews
+  pr view <n>                  One review with checks
+  pr checkout <n>              Check out its branch
+  pr diff <n>                  Show the change
+  pr comment <n>               Add a comment
+  pr approve <n>               Approve
+  pr merge <n>                 Merge when checks pass
+  pr close <n>                 Close without merging
+
+Page 3/6. Type `forge help 4` to see the next page.
+✓ ProHelp is installed: `help forge` also works in this shell.
+$ 

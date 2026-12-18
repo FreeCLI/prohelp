@@ -1,0 +1,18 @@
+$ path help 3
+path 0.3.9 — help, page 3/3
+
+Shims and lookup:
+  shim ensure-path [--scope=...]     Put <shim-dir> and <shim-dir>\auto at PATH
+                                     0 and 1
+  shim pin <cmd> <target> [--force]  Pin a shim that overrides duplicates
+  which <cmd> [--all] [--resolve] [--json]
+                                     Shim-aware lookup (also: where, --)
+  where-patcher <patch|unpatch|status|reset-notice|test-notice> [--machine]
+                                     Fix PowerShell's where alias, with an
+                                     optional cross-shell where.exe notice
+  shell-hook <pwsh|bash|nushell>     Print a shell helper for shim-aware which
+
+Page 3/3 (last). Type `path help 1` for the first page.
+✗ ProHelp is not installed. For a global `help` command, install ProHelp from
+https://prohelp.freecli.org
+$ 

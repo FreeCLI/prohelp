@@ -1,0 +1,110 @@
+= Help colors: a design language
+:description: Rules for color and weight in prohelp help output: one role per kind of text, one color per role, and the reasons. Design rules, not code.
+:page-status: active
+
+Status: *implemented in prohelp 0.8.0* (`prohelp.blocks`). Companion to xref:help-blocks.adoc[Help blocks].
+
+This page gives every kind of text in help output one *role*, and every role one look. A program never picks colors; prohelp applies the roles, so every program that uses it looks the same. The starting point is the coloring Ryan liked in pathman's hand-written help (green commands, plain arguments, grey secondary text), with the accidents taken out.
+
+== Rules
+
+. *One role, one look.* Each kind of text has exactly one color and weight. Two kinds of text never share a look, and one kind never has two.
+. *Color is decoration, never the only signal.* Every role is also told apart by position, punctuation, or indentation: section labels sit alone on a line and end in a colon, flags start with `-`, descriptions sit in the second column. With color off (`NO_COLOR`, `TERM=dumb`, a pipe), the page reads the same.
+. *The terminal's own palette only.* Roles use the 16 ANSI colors and the bold and faint attributes, so the user's theme decides the actual shades, light or dark. No 256-color or RGB values, no backgrounds, no italics, no blinking. Underline is reserved for hyperlinks (when they are added).
+. *Less ink for less important text.* Things a reader types (commands, flags) are the strongest. Things a reader substitutes (arguments) are normal. Things a reader only reads (descriptions, labels, the footer) are weaker. Arguments and descriptions differ by one step: a description is one shade dimmer than the arguments in front of it.
+. *Two greys, two jobs.* Grey for structure (section labels) and faint for prose (descriptions, flag descriptions, the footer) are different attributes, and the two never sit side by side, so a reader never has to compare their shades.
+. *Status marks are the only red and green outside commands.* ✓ is green and ✗ is red, and each always comes with words.
+. *No color inside a token.* A command, a flag, or an argument is colored whole. Backticks in prose stay in the text, color or not.
+
+== Roles
+
+[cols="2,3,2,1",options="header"]
+|===
+|Role |Example |Look |SGR
+
+|Program name (identity line)
+|`path` in `path 0.3.9 — Windows PATH management…`
+|bold cyan
+|`1;36`
+
+|Version and description (identity line)
+|`0.3.9 — Windows PATH management…`
+|normal
+|none
+
+|Header (topics pointer, alias suggestion)
+|`+For all help topics, type `path help topics`. Usage topic is printed below.+`
+|faint; the command inside the backticks in the command look
+|`2`, command `1;32`
+
+|Section label
+|`Core PATH commands:`, `Usage:`, `Topics:`
+|bold grey (the palette's bright black)
+|`1;90`
+
+|Command (program, subcommand, topic name in a list)
+|`extend sync`, `path` in a usage row, `where-patcher`
+|bold green
+|`1;32`
+
+|Argument (placeholder, choice list, operand)
+|`<path>`, `<patch\|unpatch\|status>`, `[args...]`
+|normal
+|none
+
+|Flag name
+|`--json`, `--scope=user\|machine`, `-h`
+|cyan
+|`36`
+
+|Command description
+|`List every Registry PATH entry with its priority`
+|faint (one shade dimmer than arguments)
+|`2`
+
+|Flag description
+|`Overflow boundary in expanded chars (default: 2047)`
+|faint, same as a command description; the flag name beside it is cyan, not grey
+|`2`
+
+|Footer (page line, open hints)
+|`+Page 1/3. Type `path help 2` to see the next page.+`
+|faint; the command inside the backticks in the command look
+|`2`, command `1;32`
+
+|Status mark
+|`✓` and `✗` in the ProHelp line and the info topic
+|green and red; the words after the mark faint
+|`32`, `31`, text `2`
+
+|URL
+|`https://prohelp.freecli.org`
+|normal (underlined only as a real hyperlink, later)
+|none
+|===
+
+Errors and warnings are not help output; they keep CLI Output's colors (red `error:`, yellow `warning:`) on stderr.
+
+=== Why these choices
+
+* *Bold green commands* are the pathman look Ryan liked; they are what a reader scans for and types.
+* *Arguments normal, descriptions faint.* In pathman the descriptions had the same weight as the arguments, so `add <path> [--system]  Add a new path entry` read as one run of text. One step down for the description separates "what you type" from "what it does" without a new hue.
+* *Flags cyan, flag descriptions faint.* pathman printed both the flags of `extend sync` and their descriptions in the same faint grey. That works on one line and fails as a rule: a flag is something to type, so it gets a color in the "typed" family (cyan, beside the green commands), and its description takes the same faint as every other description.
+* *Section labels bold grey.* Ryan asked for grey labels. Bold keeps a label from reading as a faint description, and standing alone on its line with a colon keeps it from being confused with anything, even where bold and grey render weakly.
+* *Program name cyan, not green,* so the identity line is not read as a command row.
+
+=== Terminals that ignore an attribute
+
+Some terminals render faint (SGR 2) the same as normal. Then descriptions and arguments look alike and the page still reads by column position, which is why rule 2 exists. Bright black (SGR 90) is close to invisible in a few dark themes; the bold on section labels and their own line keep them findable.
+
+== Why pathman's wrapped description looked grey
+
+In pathman 0.3.9 (`source/pathman/cli.d`, `showHelp`) every help row is a hand-written string. Most rows put the command in `boldGreen` and the rest of the line, arguments and description, in the default color. The `where-patch` row was too long, so its description was written as a *separate* line, and that line was wrapped whole in `dim(...)` (SGR 2, faint). The four `extend sync` flag lines were wrapped whole in `dim(...)` the same way. So the grey description and the grey flags are the same attribute, and the description was grey only because it happened to be on its own line. Nobody decided it.
+
+The design keeps the part that looked good (descriptions dimmer than what you type) and makes it a rule for every row, through the shared formatter, instead of a side effect of where a line broke.
+
+== Open questions for Ryan
+
+. Are bold green commands and cyan flags the right pair, or should flags be another weight of green?
+. Section labels: bold grey as proposed, or plain bold (the pathman 0.3.9 look, bold bright white)?
+. Should the program name in the identity line be cyan (proposed) or the command green?

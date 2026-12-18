@@ -1,0 +1,37 @@
+$ path
+path 0.3.9 — Windows PATH management, overflow auto-shimming, and shim-aware lookup
+For all help topics, type `path help topics`. Usage topic is printed below.
+
+Usage:
+  path <command> [args...]
+  path -- <cmd>                               Shim-aware command lookup (same as path which <cmd>)
+  path <cmd>                                  Shorthand for path -- <cmd>
+
+Core PATH commands:
+  view                                        List every Registry PATH entry with its priority
+  status [--json]                             PATH health: truncation, Explorer hook, shim priority
+  add <path> [--system]                       Add an entry
+  remove <path|index>                         Remove an entry by path or 1-based index
+  move <path|index> <new-index>               Change an entry's priority
+
+Extended PATH:
+  extend sync [flags]                         Shim overflowed and extended dirs into <shim-dir>\auto
+  extend watch [--poll=30]                    Watch the Registry and re-sync on change
+  extend add <dir>                            Register a dir without growing Registry PATH
+  extend remove <dir>                         Unregister a dir
+  extend list                                 Extended dirs and overflow classification
+  extend conflicts [--json]                   Duplicate or shadowed binaries from sync
+  extend clear [--scope=user|machine]         Remove all pathman-auto shims
+
+Shims and lookup:
+  shim ensure-path [--scope=...]              Put <shim-dir> and <shim-dir>\auto at PATH 0 and 1
+  shim pin <cmd> <target> [--force]           Pin a shim that overrides duplicates
+  which <cmd> [--all] [--resolve] [--json]    Shim-aware lookup (also: where, --)
+  where-patcher <patch|unpatch|status|reset-notice|test-notice> [--machine]
+                                              Fix PowerShell's where alias, with an optional
+                                              cross-shell where.exe notice
+  shell-hook <pwsh|bash|nushell>              Print a shell helper for shim-aware which
+
+✗ ProHelp is not installed. For a global `help` command, install ProHelp from
+https://prohelp.freecli.org
+$ 

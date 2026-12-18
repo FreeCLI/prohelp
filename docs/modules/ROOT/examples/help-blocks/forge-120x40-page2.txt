@@ -1,0 +1,35 @@
+$ forge help 2
+forge 4.2.0 — help, page 2/3
+
+Reviews:
+  pr create                    Open a review
+  pr list                      Open reviews
+  pr view <n>                  One review with checks
+  pr checkout <n>              Check out its branch
+  pr diff <n>                  Show the change
+  pr comment <n>               Add a comment
+  pr approve <n>               Approve
+  pr merge <n>                 Merge when checks pass
+  pr close <n>                 Close without merging
+
+Issues:
+  issue create                 Open an issue
+  issue list                   Open issues
+  issue view <n>               One issue
+  issue comment <n>            Add a comment
+  issue assign <n> <user>      Assign
+  issue label <n> <label>      Add a label
+  issue close <n>              Close
+
+Builds:
+  ci status                    Checks for this commit
+  ci watch                     Follow a running build
+  ci logs <run>                Print a build's log
+  ci rerun <run>               Run again
+  ci cancel <run>              Stop a build
+  ci artifacts <run>           Download outputs
+  ci lint                      Check the pipeline file
+
+Page 2/3. Type `forge help 3` to see the next page.
+✓ ProHelp is installed: `help forge` also works in this shell.
+$ 

@@ -1,0 +1,33 @@
+$ forge help 3
+forge 4.2.0 — help, page 3/3
+
+Releases:
+  release create <tag>         Draft a release
+  release list                 Releases
+  release view <tag>           Notes and assets
+  release upload <tag> <file>  Attach a file
+  release publish <tag>        Publish a draft
+  release delete <tag>         Delete
+
+Deployments:
+  deploy create <env>          Deploy this commit
+  deploy list                  Recent deployments
+  deploy status <id>           Progress of one
+  deploy rollback <env>        Return to the previous
+  deploy promote <from> <to>   Move a build between envs
+  deploy logs <id>             Deployment log
+
+Secrets:
+  secret set <name>            Set from stdin
+  secret list                  Names only
+  secret delete <name>         Delete
+
+Settings:
+  config get <key>             Read a setting
+  config set <key> <value>     Write a setting
+  config list                  All settings
+  config edit                  Open in your editor
+
+Page 3/3 (last). Type `forge help 1` for the first page.
+✓ ProHelp is installed: `help forge` also works in this shell.
+$ 

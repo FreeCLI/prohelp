@@ -1,12 +1,13 @@
 module prohelp.intercept;
 
-import std.stdio;
+import prohelp.termout;
 import std.string;
 import std.conv;
 import std.array;
 import std.algorithm;
 import std.file;
 import std.path : baseName, stripExtension;
+import prohelp.blocks;
 import prohelp.config;
 import prohelp.jsonhelp;
 import prohelp.parser;
@@ -41,6 +42,7 @@ struct HelpClassification {
     bool dumpSubtree;
     bool listLanguages;
     bool listLocales;
+    int page = 1;
 }
 
 /// True when `intercept` will consume this argv (including usage errors).
@@ -77,6 +79,51 @@ struct InterceptResult {
  * should exit 2.
  */
 public InterceptResult interceptHelp(string[] args, InterceptConfig config = InterceptConfig.init) {
+    // Bare invocation (`args.length < 2`): welcome screen by default, full help if `bare "help"`,
+    // or pass through to host if `bare "acts"`.
+    if (args.length < 2) {
+        string schemaPath = defaultNodeSchemaName(".");
+        if (!config.isConfigured && !exists(schemaPath))
+            return InterceptResult(InterceptKind.pass);
+
+        prepareConsoleOutput();
+        Command cmd;
+        try {
+            cmd = config.isConfigured ? loadCommand(config) : parseHelpSchema(schemaPath);
+        } catch (Exception e) {
+            stderr.writeln(e.msg);
+            return InterceptResult(InterceptKind.usageError);
+        }
+        if (config.appVersion.length)
+            cmd.appVersion = config.appVersion;
+        fillEmbeddedShellHelp(cmd);
+        ensureCompatibilityTopic(cmd);
+
+        auto mode = cmd.effectiveBareMode();
+        if (mode == "acts")
+            return InterceptResult(InterceptKind.pass);
+
+        string[] localeKeys;
+        foreach (k; cmd.locales.keys)
+            localeKeys ~= k;
+        bool warnFallback;
+        string localeCode = resolveHelpLocale(getSystemLocale(), localeKeys, false, warnFallback);
+        string invoked = args.length && args[0].length ? invocationName(args) : cmd.name;
+        if (!invoked.length || invoked == "tool")
+            invoked = cmd.name;
+
+        int w, h;
+        getTerminalSize(w, h);
+        bool tty = isStdoutTTY();
+        bool color = shouldUseColor(tty);
+        if (mode == "help")
+            write(renderLanding(cmd, invoked, localeCode, w, h, tty, color, 1));
+        else
+            write(renderWelcome(cmd, invoked, localeCode, w, tty, color));
+        stdout.flush();
+        return InterceptResult(InterceptKind.shown);
+    }
+
     auto cls = classifyHelpArgs(args);
     if (!cls.matched)
         return InterceptResult(InterceptKind.pass);
@@ -141,6 +188,9 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
     }
 
     string[] path = normalizeTopicArgs(cls.path);
+    string invoked = args.length && args[0].length ? invocationName(args) : cmd.name;
+    if (!invoked.length || invoked == "tool")
+        invoked = cmd.name;
 
     TopicPath directCross;
     bool crossInitial = false;
@@ -150,15 +200,19 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
             crossInitial = true;
     }
 
+    bool builtinTopics = (path == ["topics"]) && (cmd.findSection(["topics"]) is null);
+    bool builtinInfo = (path == ["info"]) && (cmd.findSection(["info"]) is null);
+    bool builtinUsage = (path == ["usage"]);
+
     Section targetSection;
-    if (path.length == 0) {
+    if (path.length == 0 || builtinUsage) {
         auto rootSec = new Section();
         rootSec.name = cmd.name;
         rootSec.summary = cmd.summary;
         rootSec.content = cmd.description;
         rootSec.subsections = cmd.sections;
         targetSection = rootSec;
-    } else if (!crossInitial) {
+    } else if (!crossInitial && !builtinTopics && !builtinInfo) {
         targetSection = cmd.findSection(path);
         if (targetSection is null) {
             writeUnknownPath(cmd, args, path);
@@ -186,17 +240,27 @@ public InterceptResult interceptHelp(string[] args, InterceptConfig config = Int
         else
             launchWindowTUI(cmd, path, localeCode);
     } else {
-        bool color = isStdoutTTY();
-        if (cls.dumpSubtree)
-            printSubtreeRecursive(cmd, targetSection, path, localeCode, color);
-        else {
-            string box = renderSectionBox(cmd, targetSection, path, localeCode, color);
-            write(maybeAsciiBoxes(box));
+        int w, h;
+        getTerminalSize(w, h);
+        bool tty = isStdoutTTY();
+        bool color = shouldUseColor(tty);
+        if (builtinTopics) {
+            write(renderTopics(cmd, invoked, localeCode, w, tty, color));
+        } else if (builtinInfo) {
+            write(renderInfo(cmd, invoked, localeCode, w, tty, color,
+                config.conformsSet, config.conforms));
+        } else if (cls.dumpSubtree) {
+            if (path.length == 0 || builtinUsage)
+                write(renderAll(cmd, invoked, localeCode, w, tty, color,
+                    config.conformsSet, config.conforms));
+            else
+                printSubtreeRecursive(cmd, targetSection, path, invoked, localeCode, w, color);
+        } else if (path.length == 0 || builtinUsage) {
+            write(renderLanding(cmd, invoked, localeCode, w, h, tty, color, cls.page));
+        } else {
+            write(renderTopicPage(cmd, targetSection, path, invoked, localeCode, w, h, tty, color, cls.page));
         }
-        write(renderHelpFooter(cmd, localeCode, color));
         stdout.flush();
-        if (path.length == 0 && !invokedAsHelpWrapper())
-            warnIfHelpWrapperMissing(color);
     }
 
     return InterceptResult(InterceptKind.shown);
@@ -256,13 +320,25 @@ HelpClassification classifyHelpArgs(string[] args) {
             return r;
         }
 
-        if (low == "help" || low == "-h" || low == "--help") {
+        if (low == "-h" || low == "--help") {
             if (sawTrigger) {
                 r.matched = true;
                 r.error = twoTriggers(tool);
                 return r;
             }
             sawTrigger = true;
+            continue;
+        }
+
+        if (low == "help") {
+            if (!sawTrigger && pending.length == 0) {
+                sawTrigger = true;
+                continue;
+            }
+            if (sawTrigger)
+                r.path ~= tok;
+            else
+                pending ~= tok;
             continue;
         }
 
@@ -413,6 +489,10 @@ HelpClassification classifyHelpArgs(string[] args) {
         }
 
         if (sp.kind == SlashKind.topic && sp.segments.length && sp.segments[0].toLower() == "help") {
+            if (!sawTrigger && pending.length > 0) {
+                pending ~= sp.segments;
+                continue;
+            }
             if (sawTrigger) {
                 r.matched = true;
                 if (sawMode && sp.segments.length == 2)
@@ -463,7 +543,27 @@ HelpClassification classifyHelpArgs(string[] args) {
         r.dumpSubtree = true;
     if (pending.length)
         r.path = pending ~ r.path;
+    if (r.path.length) {
+        auto last = r.path[$ - 1];
+        if (isPositiveDigits(last)) {
+            try {
+                int p = to!int(last);
+                if (p >= 1) {
+                    r.page = p;
+                    r.path = r.path[0 .. $ - 1];
+                }
+            } catch (Exception) {
+            }
+        }
+    }
     return r;
+}
+
+private bool isPositiveDigits(string s) {
+    if (!s.length) return false;
+    foreach (c; s)
+        if (c < '0' || c > '9') return false;
+    return true;
 }
 
 private void setLang(ref string langError, string msg) {
@@ -721,6 +821,12 @@ private void writeUnknownPath(Command cmd, string[] args, string[] path) {
     if (path.length <= 1) {
         foreach (s; cmd.sections)
             names ~= s.name;
+        names ~= ["topics", "info", "usage"];
+        foreach (s; cmd.sections) {
+            if (s.listsCommands)
+                foreach (sub; s.subsections)
+                    names ~= sub.name;
+        }
     } else {
         auto parent = cmd.findSection(path[0 .. $ - 1]);
         if (parent !is null) {
@@ -754,12 +860,14 @@ private string suggestFrom(string want, string[] names) {
     return "";
 }
 
-private void printSubtreeRecursive(Command cmd, Section sec, string[] path, string localeCode, bool enableColor) {
-    string box = renderSectionBox(cmd, sec, path, localeCode, enableColor);
-    write(maybeAsciiBoxes(box));
+private void printSubtreeRecursive(Command cmd, Section sec, string[] path, string invokedAs,
+        string localeCode, int width, bool enableColor) {
+    write(renderTopicPage(cmd, sec, path, invokedAs, localeCode, width, 100_000, false, enableColor, 1));
     stdout.flush();
-    foreach (sub; sec.subsections)
-        printSubtreeRecursive(cmd, sub, path ~ sub.name, localeCode, enableColor);
+    foreach (sub; sec.subsections) {
+        write("\n");
+        printSubtreeRecursive(cmd, sub, path ~ sub.name, invokedAs, localeCode, width, enableColor);
+    }
 }
 
 unittest {
@@ -910,4 +1018,30 @@ unittest {
     assert(nosuch.kind == InterceptKind.usageError && nosuch.exitCode == 2);
     auto js = interceptHelp(["t", "-help/json"], cfg);
     assert(js.kind == InterceptKind.shown && js.exitCode == 0);
+
+    // Trailing bare `help` is data, not a help trigger (`path add help`).
+    auto trailingData = classifyHelpArgs(["path", "add", "help"]);
+    assert(!trailingData.matched);
+
+    // Page number parsed from trailing digits.
+    auto paged = classifyHelpArgs(["tool", "help", "2"]);
+    assert(paged.matched && paged.path.length == 0 && paged.page == 2);
+    auto pagedTopic = classifyHelpArgs(["tool", "help", "usage", "3"]);
+    assert(pagedTopic.matched && pagedTopic.path == ["usage"] && pagedTopic.page == 3);
+
+    // Bare run behavior: welcome (default), help, and acts.
+    assert(interceptHelp(["t"], cfg).kind == InterceptKind.shown);
+    auto cfgHelp = InterceptConfig.fromContent(
+        "command \"t\" {\n  bare \"help\"\n  summary \"s\"\n  description \"d\"\n"
+        ~ "  topic \"usage\" {\n    summary \"u\"\n    content \"body\"\n  }\n}\n",
+        "help.kdl");
+    assert(interceptHelp(["t"], cfgHelp).kind == InterceptKind.shown);
+    auto cfgActs = InterceptConfig.fromContent(
+        "command \"t\" {\n  bare \"acts\"\n  summary \"s\"\n  description \"d\"\n"
+        ~ "  topic \"usage\" {\n    summary \"u\"\n    content \"body\"\n  }\n}\n",
+        "help.kdl");
+    assert(interceptHelp(["t"], cfgActs).kind == InterceptKind.pass);
+    assert(interceptHelp(["t", "--help"], cfgActs).kind == InterceptKind.shown);
+    assert(interceptHelp(["t", "help", "topics"], cfgActs).kind == InterceptKind.shown);
+    assert(interceptHelp(["t", "help", "info"], cfgActs).kind == InterceptKind.shown);
 }

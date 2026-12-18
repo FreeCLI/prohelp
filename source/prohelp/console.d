@@ -3,22 +3,21 @@ module prohelp.console;
 import std.process;
 import std.string;
 
-version (Windows) {
-    import core.sys.windows.windows;
-}
+import prohelp.termout : prepareTermOutput;
 
 /**
- * Windows consoles often start on an OEM code page (e.g. 437). Prohelp writes
- * UTF-8 (Unicode box drawing). Without switching the console to UTF-8, those
- * bytes mojibake. Call prepareConsoleOutput() before printing help.
+ * Windows consoles often start on an OEM code page (e.g. 437). Prohelp builds
+ * its text as UTF-8 (Unicode box drawing) and prints it through
+ * prohelp.termout, which writes UTF-16 with WriteConsoleW to a console and raw
+ * UTF-8 bytes to a file or pipe (FreeCLI CLI Output CO-21..CO-26). The console
+ * code page is never changed. Call prepareConsoleOutput() before printing help.
  *
  * Env overrides:
  *   PROHELP_ASCII=1     force ASCII boxes / punctuation
- *   PROHELP_UNICODE=1   force Unicode (still attempts UTF-8 console setup)
+ *   PROHELP_UNICODE=1   force Unicode (already the default)
  */
 
 private bool gPrepared = false;
-private bool gUtf8Console = true;
 
 /// Box-drawing glyphs for static/TUI frames.
 struct BoxChars {
@@ -38,14 +37,7 @@ void prepareConsoleOutput() {
     if (gPrepared)
         return;
     gPrepared = true;
-
-    version (Windows) {
-        bool attached = consoleAttached();
-        bool utf8 = tryEnableUtf8Console();
-        gUtf8Console = !attached || utf8;
-    } else {
-        gUtf8Console = true;
-    }
+    prepareTermOutput();
 }
 
 bool useUnicodeBoxes() {
@@ -55,7 +47,7 @@ bool useUnicodeBoxes() {
         return false;
     if (envTruthy("PROHELP_UNICODE"))
         return true;
-    return gUtf8Console;
+    return true;
 }
 
 BoxChars boxChars() {
@@ -97,29 +89,4 @@ string dashEm() {
 
 string arrowRight() {
     return useUnicodeBoxes() ? "\xE2\x86\x92" : "->"; // →
-}
-
-version (Windows) {
-    private bool consoleAttached() {
-        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-        if (hOut is null || hOut == INVALID_HANDLE_VALUE)
-            return false;
-        DWORD mode;
-        return GetConsoleMode(hOut, &mode) != 0;
-    }
-
-    private bool tryEnableUtf8Console() {
-        enum UINT CP_UTF8_LOCAL = 65001;
-        SetConsoleOutputCP(CP_UTF8_LOCAL);
-        SetConsoleCP(CP_UTF8_LOCAL);
-
-        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-        if (hOut !is null && hOut != INVALID_HANDLE_VALUE) {
-            DWORD mode;
-            if (GetConsoleMode(hOut, &mode)) {
-                SetConsoleMode(hOut, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-            }
-        }
-        return GetConsoleOutputCP() == CP_UTF8_LOCAL;
-    }
 }

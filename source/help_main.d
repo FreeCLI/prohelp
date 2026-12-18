@@ -1,6 +1,6 @@
 module help_main;
 
-import std.stdio;
+import prohelp.termout;
 import prohelp.dispatch;
 import prohelp.helpbin;
 

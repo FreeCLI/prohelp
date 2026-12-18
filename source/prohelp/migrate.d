@@ -10,7 +10,7 @@ module prohelp.migrate;
 
 import std.file;
 import std.path;
-import std.stdio;
+import prohelp.termout;
 import std.string;
 import prohelp.config;
 import prohelp.jsonhelp : renderHelpJson;

@@ -1,7 +1,7 @@
 module prohelp.nudge;
 
 import std.process;
-import std.stdio;
+import prohelp.termout;
 import std.string;
 import prohelp.frontmatter;
 import prohelp.parser;

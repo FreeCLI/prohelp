@@ -1,0 +1,22 @@
+$ forge help 5
+forge 4.2.0 — help, page 5/6
+
+Releases:
+  release create <tag>         Draft a release
+  release list                 Releases
+  release view <tag>           Notes and assets
+  release upload <tag> <file>  Attach a file
+  release publish <tag>        Publish a draft
+  release delete <tag>         Delete
+
+Deployments:
+  deploy create <env>          Deploy this commit
+  deploy list                  Recent deployments
+  deploy status <id>           Progress of one
+  deploy rollback <env>        Return to the previous
+  deploy promote <from> <to>   Move a build between envs
+  deploy logs <id>             Deployment log
+
+Page 5/6. Type `forge help 6` to see the next page.
+✓ ProHelp is installed: `help forge` also works in this shell.
+$ 

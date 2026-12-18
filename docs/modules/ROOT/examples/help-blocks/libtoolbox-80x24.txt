@@ -1,0 +1,21 @@
+$ libtoolbox
+libtoolbox 0.1.0 — Browse and pick the libraries developers reach for in each
+ecosystem
+For all help topics, type `libtoolbox help topics`. Usage topic is printed
+below.
+
+Usage:
+  libtoolbox <command> [options]     A library id is the short name in the first
+                                     column of list
+
+Commands:
+  list [--ecosystem E] [--collection C] [-q TEXT] [--saved] [--json]
+                                     List libraries; * marks My toolbox
+  show <id> [--json]                 Summary, links, install commands, related
+                                     libraries
+  save <id> / unsave <id>            Add to or remove from My toolbox
+  sync                               Reload the catalog from its providers
+  engine run|status|stop [--json]    Run, check, or stop the engine
+
+✓ ProHelp is installed: `help libtoolbox` also works in this shell.
+$ 

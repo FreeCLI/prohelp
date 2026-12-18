@@ -1,0 +1,24 @@
+$ path
+path 0.3.9 — Windows PATH management, overflow auto-shimming, and shim-aware
+lookup
+For all help topics, type `path help topics`. Usage topic is printed below.
+
+Usage:
+  path <command> [args...]
+  path -- <cmd>                      Shim-aware command lookup (same as path
+                                     which <cmd>)
+  path <cmd>                         Shorthand for path -- <cmd>
+
+Core PATH commands:
+  view                               List every Registry PATH entry with its
+                                     priority
+  status [--json]                    PATH health: truncation, Explorer hook,
+                                     shim priority
+  add <path> [--system]              Add an entry
+  remove <path|index>                Remove an entry by path or 1-based index
+  move <path|index> <new-index>      Change an entry's priority
+
+Page 1/3. Type `path help 2` to see the next page.
+✗ ProHelp is not installed. For a global `help` command, install ProHelp from
+https://prohelp.freecli.org
+$ 

@@ -5,7 +5,7 @@ import std.array;
 import std.conv;
 import std.file;
 import std.path;
-import std.stdio;
+import prohelp.termout;
 import std.string;
 import sdlang;
 import prohelp.parser;

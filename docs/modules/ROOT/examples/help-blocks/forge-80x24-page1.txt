@@ -1,0 +1,18 @@
+$ forge
+forge 4.2.0 — One command line for repositories, reviews, builds, releases, and
+deployments on a Forge server
+For all help topics, type `forge help topics`. Usage topic is printed below.
+
+Usage:
+  forge <command> [options]    Most commands act on the repository in the
+                               current folder
+
+Sign-in:
+  auth login                   Sign in to a server
+  auth logout                  Sign out
+  auth status                  Who you are, on which server
+  auth token                   Print the current token
+
+Page 1/6. Type `forge help 2` to see the next page.
+✓ ProHelp is installed: `help forge` also works in this shell.
+$ 

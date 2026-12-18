@@ -4,7 +4,7 @@ import std.algorithm;
 import std.array;
 import std.file;
 import std.path;
-import std.stdio;
+import prohelp.termout;
 import std.string;
 import prohelp.content;
 import prohelp.docmodel;
@@ -85,6 +85,9 @@ private void applyFrontmatter(Command cmd, const Frontmatter fm, string sourceLa
     cmd.docsUrl = getField(fm, "docs", "docs-url", "documentation", "docs_url");
     cmd.issuesUrl = getField(fm, "issues", "issues-url", "bugs", "tracker");
     cmd.issuesAiUrl = getField(fm, "issues-ai", "issues-ai-url", "report", "report-ui");
+    cmd.bareMode = getField(fm, "bare", "bare-mode").toLower();
+    cmd.copyright = getField(fm, "copyright");
+    cmd.license = getField(fm, "license");
 }
 
 private struct Heading {

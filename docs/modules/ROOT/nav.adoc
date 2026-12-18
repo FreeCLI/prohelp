@@ -5,4 +5,6 @@
 * xref:compatibility.adoc[Compatibility]
 * xref:global-help.adoc[Global help]
 * xref:features.adoc[Features]
+* xref:help-blocks.adoc[Help blocks layout]
+* xref:help-colors.adoc[Help colors]
 * xref:windows.adoc[Topic windows]

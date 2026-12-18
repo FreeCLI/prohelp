@@ -1,0 +1,19 @@
+$ path help 2
+path 0.3.9 — help, page 2/3
+
+Extended PATH:
+  extend sync [flags]                Shim overflowed and extended dirs into
+                                     <shim-dir>\auto
+  extend watch [--poll=30]           Watch the Registry and re-sync on change
+  extend add <dir>                   Register a dir without growing Registry
+                                     PATH
+  extend remove <dir>                Unregister a dir
+  extend list                        Extended dirs and overflow classification
+  extend conflicts [--json]          Duplicate or shadowed binaries from sync
+  extend clear [--scope=user|machine]
+                                     Remove all pathman-auto shims
+
+Page 2/3. Type `path help 3` to see the next page.
+✗ ProHelp is not installed. For a global `help` command, install ProHelp from
+https://prohelp.freecli.org
+$ 

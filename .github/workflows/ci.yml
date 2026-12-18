@@ -43,7 +43,23 @@ jobs:
         shell: bash
         run: |
           if [ -f prohelp.exe ]; then BIN=./prohelp.exe; else BIN=./prohelp; fi
-          "$BIN" --help || "$BIN" ?
+          "$BIN" --version
+          bare_out=$("$BIN")
+          echo "$bare_out" | grep -q "Welcome to"
+          box_tl=$(printf '\xe2\x94\x8c')
+          box_v=$(printf '\xe2\x94\x82')
+          if echo "$bare_out" | grep -qE "[$box_tl$box_v]"; then
+            echo "unexpected box glyph in bare output" >&2
+            exit 1
+          fi
+          help_out=$("$BIN" --help)
+          echo "$help_out" | grep -q "For all help topics"
+          if echo "$help_out" | grep -qE "[$box_tl$box_v]"; then
+            echo "unexpected box glyph in --help output" >&2
+            exit 1
+          fi
+          "$BIN" help topics | grep -q "usage"
+          "$BIN" help info | grep -q "Conformance:"
           "$BIN" check --help
           "$BIN" init --help
           "$BIN" fill --help

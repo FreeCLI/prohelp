@@ -14,11 +14,21 @@ public struct InterceptConfig {
     /// project's version source at build time, for example
     /// `.withVersion(import("VERSION"))`. Do not hand-write it here.
     string appVersion = "";
+    bool conformsSet = false;
+    bool conforms = false;
 
     /// Copy of this config that shows `ver` as the program version.
     InterceptConfig withVersion(string ver) const {
         InterceptConfig c = this;
         c.appVersion = ver.strip();
+        return c;
+    }
+
+    /// Record build-time FreeCLI specification conformance for `help info`.
+    InterceptConfig withConformance(bool ok = true) const {
+        InterceptConfig c = this;
+        c.conformsSet = true;
+        c.conforms = ok;
         return c;
     }
 

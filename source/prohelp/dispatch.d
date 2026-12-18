@@ -6,7 +6,7 @@ import std.conv;
 import std.file;
 import std.path;
 import std.process;
-import std.stdio;
+import prohelp.termout;
 import std.string;
 import prohelp.config;
 import prohelp.intercept : interceptHelp;
