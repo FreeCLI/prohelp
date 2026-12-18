@@ -1,4 +1,9 @@
-# 2026-12-05 — Help modes, -lang, and compatibility
+= 2026-12-05
+:hide-page:
+:navtree-parent: changelog.adoc
+
+== Help modes, -lang, and compatibility
+
 
 * `-help/interact` and `help/interact` open topic windows. `-help/interactive` and `help/interactive` are the same view, with no deprecation warning. `-help/i` and `help/i` are the short forms and are listed only on the compatibility topic.
 * `-help/text` prints boxed text. Plain `-help`, `help`, `-h`, and `--help` do that too. `?` still works and is not taught.

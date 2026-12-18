@@ -8,3 +8,4 @@
 * xref:help-blocks.adoc[Help blocks layout]
 * xref:help-colors.adoc[Help colors]
 * xref:windows.adoc[Topic windows]
+* xref:changelog.adoc[Changelog]

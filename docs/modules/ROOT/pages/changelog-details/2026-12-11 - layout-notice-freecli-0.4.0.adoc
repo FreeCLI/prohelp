@@ -1,4 +1,9 @@
-# 2026-12-11 — Box wrapping, root content dedup, minimalist notice, and FreeCLI removal of ? / ?: (0.4.0)
+= 2026-12-11
+:hide-page:
+:navtree-parent: changelog.adoc
+
+== Box wrapping, root content dedup, minimalist notice, and FreeCLI removal of ? / ?: (0.4.0)
+
 
 * Inline-expanded subsection lists (`[cmd1|cmd2|...]`) wrap cleanly at `|` boundaries inside the box width instead of overflowing past the right border; `wrapText` measures code-point display width and breaks oversized unspaced tokens at `|` or `/` boundaries.
 * Root help no longer duplicates `command.description` under a second `── Content ──` divider.

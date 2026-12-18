@@ -1,4 +1,9 @@
-# Init, fill, and check (2026-08-18)
+= 2026-08-18
+:hide-page:
+:navtree-parent: changelog.adoc
+
+== Init, fill, and check (2026-08-18)
+
 
 * `prohelp init` writes a blank-but-shaped `help.sdl` before any questions (`--fill` continues into the questionnaire).
 * `prohelp fill` edits that file in a TTY, or via repeated `--set field=value`.

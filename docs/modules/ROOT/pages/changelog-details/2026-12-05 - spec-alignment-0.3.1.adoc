@@ -1,4 +1,9 @@
-# 2026-12-05 — Usage errors, level values, and content-ref (0.3.1)
+= 2026-12-05
+:hide-page:
+:navtree-parent: changelog.adoc
+
+== Usage errors, level values, and content-ref (0.3.1)
+
 
 * A level switch takes 0 or 1 values. The next token is the value only when it is in the declared set: digits `0` through `9`, and the names the tool still allows among `low`, `med`, and `high`. `medium` is not a level. `parseLevelValue` takes a `LevelSet` for a narrower set. A token outside the set is an operand.
 * `interceptHelp` returns whether help was shown (exit 0) or the arguments were a usage error (exit 2). Unknown modes, two help modes, an empty mode, `-h/i`, a bad or repeated `-lang`, and an unknown topic are usage errors. `intercept` still returns true for both, so older callers keep compiling.

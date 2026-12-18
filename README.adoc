@@ -160,7 +160,7 @@ void main(string[] args) {
 * **Sliding-scale Line Budgets**: Enforces strict screen boundaries during development.
 * **Authoring loop**: `prohelp init` writes a shaped `help.kdl` (KDL 2; `help.sdl` still loads and `prohelp migrate` converts it); `prohelp fill` is the questionnaire; `prohelp check --strict` is the CI ship gate (reusable workflow included).
 
-See link:CHANGELOG.md[Changelog].
+See link:CHANGELOG.adoc[Changelog].
 
 == License
 
