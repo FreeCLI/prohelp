@@ -4,13 +4,17 @@ module prohelp.blocks;
  * Minimalist unboxed "Help blocks" layout + Constrained Color Meaning System
  * + Intro-first Bare-run Welcome Screen.
  *
- * Palette discipline (Neutral Structure + Cyan Actions):
- *   - Structure uses neutral ink: bold title/section headings, normal prose
- *     and arguments/values, faint secondary descriptions/metadata keys.
- *   - Interactive/executable tokens use ONE chromatic family (cyan):
- *     bold cyan commands/verbs, cyan flags, underlined cyan links.
- *   - Single-glyph status marks (`✓`/`✗`) ONLY use green/red.
- *   - Yellow, blue, magenta, and green/red prose remain free for apps.
+ * Palette discipline (5-Tier Neutral Priority Ladder + Low-Saturation Analogous Actions):
+ *   - Structure uses five white/grey priority tiers (L1 Peak Title, L2 Soft
+ *     White Headings & Prose, L3 Cool Silver Operands & Primary Cues, L4 Mid
+ *     Slate Row Descriptions & Secondary Hints, L5 Quiet Grey Metadata Keys,
+ *     Version Suffixes, Backticks & Footer Chrome).
+ *   - Related interactive classes use low-saturation analogous hues:
+ *     muted sage green commands -> muted teal flags -> muted slate-teal links.
+ *   - Single-glyph status marks (`✓`/`✗`) ONLY use muted moss green / terracotta rose.
+ *   - Yellow/amber, orange, vivid blue, purple/magenta, and green/red prose remain free for apps.
+ *   - Emits 24-bit TrueColor Dark/Light palettes (detected via PROHELP_THEME / COLORFGBG)
+ *     with a clean 16-color ANSI fallback (PROHELP_COLOR_MODE=16).
  *
  * Bare invocation (`bare "welcome"`, the default) prints a concise tool
  * introduction, links, and help invocation instructions — never a usage dump.
@@ -287,114 +291,257 @@ string truncatePlain(string s, int maxCols, string ell) {
     return outS ~ ell;
 }
 
-// ---- Constrained Color Meaning System (Neutral Structure + Cyan Actions) ----
+// ---- Color Meaning System (5-Tier Neutral Ladder + Low-Sat Green / Teal / Slate-Teal) ----
 
-private enum sgrReset        = "\033[0m";
-private enum sgrTitle        = "\033[1m";    // Title / app name: bold neutral (pure contrast, no cmd collision)
-private enum sgrSectionLabel = "\033[1m";    // Section heading: bold neutral + trailing colon
-private enum sgrCommand      = "\033[1;36m"; // Command / verb / inline cmd: bold cyan
-private enum sgrFlag         = "\033[36m";   // Flag (--opt, -h): cyan (lighter weight, same hue)
-private enum sgrLink         = "\033[4;36m"; // Link / URL: underline cyan
-private enum sgrDim          = "\033[2m";    // Secondary / description / footer / key / version: faint
-private enum sgrOk           = "\033[32m";   // Status mark glyph ONLY (`✓`)
-private enum sgrErr          = "\033[31m";   // Status mark glyph ONLY (`✗`)
+private enum sgrReset = "\033[0m";
+
+enum ColorDepth {
+    none,
+    ansi16,
+    truecolor
+}
+
+enum HelpTheme {
+    dark,
+    light
+}
+
+struct HelpPalette {
+    bool enabled;
+    string title;        // L1 Peak neutral bold: app title / command header
+    string sectionLabel; // L2 Primary neutral bold: section headings (`Links:`, `Usage:`)
+    string prose;        // L2 Primary neutral: body prose, tagline summary, `About:` values
+    string operand;      // L3 Cool silver: `<arg>`, `[path]`, `NAME`, primary cues, missing-help body
+    string secondary;    // L4 Mid slate grey: row descriptions, secondary hints, conformance prose
+    string muted;        // L5 Quiet grey: metadata keys, version suffixes, dashes, backticks, footer chrome
+    string command;      // Muted sage green bold: commands, verbs, inline commands
+    string flag;         // Muted teal: `--opt`, `-h`, `[--flag]`
+    string link;         // Muted slate-teal underline: URLs
+    string statusOk;     // Muted moss green: single-glyph `✓` only
+    string statusErr;    // Muted terracotta rose: single-glyph `✗` only
+}
+
+/// Detect dark vs light terminal theme for TrueColor contrast tuning.
+HelpTheme detectHelpTheme() {
+    auto explicit = environment.get("PROHELP_THEME", "").strip().toLower();
+    if (explicit == "light")
+        return HelpTheme.light;
+    if (explicit == "dark")
+        return HelpTheme.dark;
+    auto fgbg = environment.get("COLORFGBG", "").strip();
+    if (fgbg.length) {
+        auto parts = fgbg.split(";");
+        foreach_reverse (part; parts) {
+            auto s = part.strip();
+            if (!s.length) continue;
+            try {
+                int bg = s.to!int;
+                if (bg == 7 || (bg >= 9 && bg <= 15))
+                    return HelpTheme.light;
+                if ((bg >= 0 && bg <= 6) || bg == 8)
+                    return HelpTheme.dark;
+            } catch (Exception) {
+            }
+            break;
+        }
+    }
+    return HelpTheme.dark;
+}
+
+private ColorDepth detectEnabledColorDepth() {
+    auto mode = environment.get("PROHELP_COLOR_MODE", "").strip().toLower();
+    if (mode == "16" || mode == "ansi" || mode == "ansi16")
+        return ColorDepth.ansi16;
+    if (mode == "truecolor" || mode == "24bit" || mode == "24" || mode == "rgb")
+        return ColorDepth.truecolor;
+
+    auto ct = environment.get("COLORTERM", "").toLower();
+    if (ct.canFind("truecolor") || ct.canFind("24bit"))
+        return ColorDepth.truecolor;
+
+    foreach (v; [
+        "WT_SESSION", "KITTY_WINDOW_ID", "WEZTERM_EXECUTABLE",
+        "GHOSTTY_RESOURCES_DIR", "ALACRITTY_SOCKET", "KONSOLE_VERSION", "VTE_VERSION"
+    ]) {
+        if (environment.get(v, "").length > 0)
+            return ColorDepth.truecolor;
+    }
+
+    auto tp = environment.get("TERM_PROGRAM", "");
+    foreach (known; ["vscode", "WezTerm", "iTerm.app", "ghostty", "Alacritty", "Hyper", "rio", "Tabby", "WarpTerminal", "mintty"]) {
+        if (tp == known)
+            return ColorDepth.truecolor;
+    }
+
+    auto term = environment.get("TERM", "").toLower();
+    foreach (tok; ["direct", "truecolor", "kitty", "alacritty", "ghostty", "wezterm"]) {
+        if (term.canFind(tok))
+            return ColorDepth.truecolor;
+    }
+
+    version (Windows) {
+        return ColorDepth.truecolor;
+    } else {
+        return ColorDepth.ansi16;
+    }
+}
+
+ColorDepth detectColorDepth(bool isTTY) {
+    if (!shouldUseColor(isTTY))
+        return ColorDepth.none;
+    return detectEnabledColorDepth();
+}
+
+private HelpPalette ansi16Palette() {
+    HelpPalette p;
+    p.enabled      = true;
+    p.title        = "\033[1m";
+    p.sectionLabel = "\033[1m";
+    p.prose        = "";
+    p.operand      = "";
+    p.secondary    = "\033[2m";
+    p.muted        = "\033[2m";
+    p.command      = "\033[1;32m";
+    p.flag         = "\033[36m";
+    p.link         = "\033[4;36m";
+    p.statusOk     = "\033[32m";
+    p.statusErr    = "\033[31m";
+    return p;
+}
+
+private HelpPalette trueColorDarkPalette() {
+    HelpPalette p;
+    p.enabled      = true;
+    p.title        = "\033[1;38;2;242;245;248m"; // #F2F5F8 L1 Peak White Bold
+    p.sectionLabel = "\033[1;38;2;214;221;229m"; // #D6DDE5 L2 Soft White Bold
+    p.prose        = "\033[38;2;207;214;222m";   // #CFD6DE L2 Soft White
+    p.operand      = "\033[38;2;174;184;197m";   // #AEB8C5 L3 Cool Silver
+    p.secondary    = "\033[38;2;140;151;167m";   // #8C97A7 L4 Mid Slate Grey
+    p.muted        = "\033[38;2;109;121;138m";   // #6D798A L5 Quiet Deep Grey
+    p.command      = "\033[1;38;2;130;191;158m"; // #82BF9E Muted Sage Green Bold
+    p.flag         = "\033[38;2;112;174;178m";   // #70AEB2 Muted Teal
+    p.link         = "\033[4;38;2;118;166;189m"; // #76A6BD Muted Slate-Teal Underline
+    p.statusOk     = "\033[38;2;126;184;142m";   // #7EB88E Muted Moss Green (✓ only)
+    p.statusErr    = "\033[38;2;196;126;124m";   // #C47E7C Muted Terracotta Rose (✗ only)
+    return p;
+}
+
+private HelpPalette trueColorLightPalette() {
+    HelpPalette p;
+    p.enabled      = true;
+    p.title        = "\033[1;38;2;17;22;29m";    // #11161D L1 Peak Ink Bold
+    p.sectionLabel = "\033[1;38;2;36;43;52m";    // #242B34 L2 Primary Ink Bold
+    p.prose        = "\033[38;2;45;53;63m";      // #2D353F L2 Primary Ink
+    p.operand      = "\033[38;2;70;80;93m";      // #46505D L3 Charcoal Silver
+    p.secondary    = "\033[38;2;95;107;122m";    // #5F6B7A L4 Mid Slate Grey
+    p.muted        = "\033[38;2;115;127;142m";   // #737F8E L5 Quiet Grey
+    p.command      = "\033[1;38;2;45;117;82m";   // #2D7552 Muted Forest Sage Bold
+    p.flag         = "\033[38;2;38;108;115m";    // #266C73 Muted Deep Teal
+    p.link         = "\033[4;38;2;46;98;126m";   // #2E627E Muted Steel-Teal Underline
+    p.statusOk     = "\033[38;2;52;118;72m";     // #347648 Muted Moss Green (✓ only)
+    p.statusErr    = "\033[38;2;158;66;64m";     // #9E4240 Muted Terracotta Rose (✗ only)
+    return p;
+}
+
+HelpPalette resolvePalette(bool color) {
+    if (!color)
+        return HelpPalette.init;
+    if (detectEnabledColorDepth() == ColorDepth.ansi16)
+        return ansi16Palette();
+    return detectHelpTheme() == HelpTheme.light
+        ? trueColorLightPalette()
+        : trueColorDarkPalette();
+}
 
 private string styleWrap(string sgr, string text, bool color) {
-    if (!color || !text.length) return text;
+    if (!color || !sgr.length || !text.length) return text;
     return sgr ~ text ~ sgrReset;
 }
 
-private string styleLabel(string text, bool color) {
-    return styleWrap(sgrSectionLabel, text, color);
+private string styleLabel(string text, const HelpPalette p) {
+    return styleWrap(p.sectionLabel, text, p.enabled);
 }
 
-private string styleDim(string text, bool color) {
-    return styleWrap(sgrDim, text, color);
-}
-
-private string styleLink(string text, bool color) {
-    return styleWrap(sgrLink, text, color);
+private string styleLink(string text, const HelpPalette p) {
+    return styleWrap(p.link, text, p.enabled);
 }
 
 /// Signature 1-line start marker emitted as line 1 on TTY output so ProHelp
 /// screens stand out in long scrollback in traditional shells.
 string renderStartMarker(bool unicode, bool color) {
+    auto p = resolvePalette(color);
     if (unicode) {
-        if (!color)
+        if (!p.enabled)
             return "\u25AB\u25AA\u25B8 \u2501\u2501\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2504";
-        return sgrDim ~ "\u25AB" ~ sgrReset
-            ~ sgrFlag ~ "\u25AA" ~ sgrReset
-            ~ sgrCommand ~ "\u25B8" ~ sgrReset
+        return styleWrap(p.muted, "\u25AB", true)
+            ~ styleWrap(p.flag, "\u25AA", true)
+            ~ styleWrap(p.command, "\u25B8", true)
             ~ " "
-            ~ sgrFlag ~ "\u2501\u2501" ~ sgrReset
-            ~ sgrDim ~ "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2504" ~ sgrReset;
+            ~ styleWrap(p.flag, "\u2501\u2501", true)
+            ~ styleWrap(p.muted, "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2504", true);
     }
-    if (!color)
+    if (!p.enabled)
         return ".:> ==----------";
-    return sgrDim ~ "." ~ sgrReset
-        ~ sgrFlag ~ ":" ~ sgrReset
-        ~ sgrCommand ~ ">" ~ sgrReset
+    return styleWrap(p.muted, ".", true)
+        ~ styleWrap(p.flag, ":", true)
+        ~ styleWrap(p.command, ">", true)
         ~ " "
-        ~ sgrFlag ~ "==" ~ sgrReset
-        ~ sgrDim ~ "----------" ~ sgrReset;
+        ~ styleWrap(p.flag, "==", true)
+        ~ styleWrap(p.muted, "----------", true);
 }
 
-/// Style prose with backticked commands in bold cyan (`sgrCommand`), keeping
-/// the backticks in the text. Set `faintBase = true` for secondary/footer lines
-/// and `false` for primary guidance/body prose.
-private string styleInlineCommands(string text, bool color, bool faintBase) {
-    if (!color || !text.length) return text;
+/// Style prose with `baseSgr`, backtick delimiters in L5 muted grey, and the
+/// inside of `` `...` `` tokenized by `colorizeCommandSpecImpl` (sage green
+/// commands, teal flags, L3 cool silver operands/placeholders).
+private string styleInlineCommands(string text, const HelpPalette p, string baseSgr) {
+    if (!p.enabled || !text.length) return text;
     auto sb = appender!string();
-    bool faintOpen = false;
-    void openFaint() {
-        if (faintBase && !faintOpen) {
-            sb.put(sgrDim);
-            faintOpen = true;
+    bool baseOpen = false;
+    void openBase() {
+        if (baseSgr.length && !baseOpen) {
+            sb.put(baseSgr);
+            baseOpen = true;
         }
     }
-    void closeFaint() {
-        if (faintOpen) {
+    void closeBase() {
+        if (baseOpen) {
             sb.put(sgrReset);
-            faintOpen = false;
+            baseOpen = false;
         }
     }
     size_t pos = 0;
     while (pos < text.length) {
         auto open = text.indexOf('`', pos);
         if (open < 0) {
-            openFaint();
+            openBase();
             sb.put(text[pos .. $]);
             break;
         }
         auto close = text.indexOf('`', open + 1);
         if (close < 0) {
-            openFaint();
+            openBase();
             sb.put(text[pos .. $]);
             break;
         }
-        openFaint();
-        sb.put(text[pos .. open + 1]);
-        closeFaint();
-        sb.put(sgrCommand);
-        sb.put(text[open + 1 .. close]);
-        sb.put(sgrReset);
-        openFaint();
-        sb.put("`");
+        if (open > pos) {
+            openBase();
+            sb.put(text[pos .. open]);
+        }
+        closeBase();
+        sb.put(styleWrap(p.muted, "`", true));
+        sb.put(colorizeCommandSpecImpl(text[open + 1 .. close], p, true));
+        sb.put(styleWrap(p.muted, "`", true));
         pos = close + 1;
     }
-    closeFaint();
+    closeBase();
     return sb.data;
 }
 
-private string styleFaintWithInlineCommands(string text, bool color) {
-    return styleInlineCommands(text, color, true);
-}
-
 /// Colorize a command specification (`extend sync [--mode=...] <dir>`):
-/// leading command words are bold cyan, flags (`--x`, `-x`) are cyan,
-/// and placeholders/arguments stay normal neutral ink.
-private string colorizeCommandSpecImpl(string spec, bool color, bool startInLeadingCmd) {
-    if (!color || !spec.length) return spec;
+/// leading command words are muted sage green bold, flags (`--x`, `-x`) are
+/// muted teal, and placeholders/arguments use L3 cool silver.
+private string colorizeCommandSpecImpl(string spec, const HelpPalette p, bool startInLeadingCmd) {
+    if (!p.enabled || !spec.length) return spec;
     auto sb = appender!string();
     bool inLeadingCmd = startInLeadingCmd;
     size_t i = 0;
@@ -411,61 +558,61 @@ private string colorizeCommandSpecImpl(string spec, bool color, bool startInLead
         if (tok.startsWith("-")) {
             inLeadingCmd = false;
             if (tok == "--" || tok == "-")
-                sb.put(tok);
+                sb.put(styleWrap(p.operand, tok, true));
             else
-                sb.put(sgrFlag ~ tok ~ sgrReset);
+                sb.put(styleWrap(p.flag, tok, true));
             continue;
         }
         if (tok.startsWith("<") || tok.startsWith("[") || tok.startsWith("(") || tok == "..." || tok == "\u2026" || tok == "|") {
             inLeadingCmd = false;
             if ((tok.startsWith("[--") || tok.startsWith("[-")) && !tok.canFind('|'))
-                sb.put(sgrFlag ~ tok ~ sgrReset);
+                sb.put(styleWrap(p.flag, tok, true));
             else
-                sb.put(tok);
+                sb.put(styleWrap(p.operand, tok, true));
             continue;
         }
         if (inLeadingCmd) {
             if (tok.canFind('|') || tok.canFind('<')) {
                 inLeadingCmd = false;
-                sb.put(tok);
+                sb.put(styleWrap(p.operand, tok, true));
             } else {
-                sb.put(sgrCommand ~ tok ~ sgrReset);
+                sb.put(styleWrap(p.command, tok, true));
             }
         } else {
-            sb.put(tok);
+            sb.put(styleWrap(p.operand, tok, true));
         }
     }
     return sb.data;
 }
 
 string colorizeCommandSpec(string spec, bool color) {
-    return colorizeCommandSpecImpl(spec, color, true);
+    return colorizeCommandSpecImpl(spec, resolvePalette(color), true);
 }
 
-private string colorizeCommandArgsOnly(string spec, bool color) {
-    return colorizeCommandSpecImpl(spec, color, false);
+private string colorizeCommandArgsOnly(string spec, const HelpPalette p) {
+    return colorizeCommandSpecImpl(spec, p, false);
 }
 
-private string styleLeftCell(const HelpRow row, bool color) {
-    if (!color) return row.left;
+private string styleLeftCell(const HelpRow row, const HelpPalette p) {
+    if (!p.enabled) return row.left;
     if (row.leftKind == "flag")
-        return sgrFlag ~ row.left ~ sgrReset;
+        return styleWrap(p.flag, row.left, true);
     if (row.leftKind == "plain")
-        return row.left;
+        return styleWrap(p.prose, row.left, true);
     if (row.leftKind == "dim")
-        return sgrDim ~ row.left ~ sgrReset;
+        return styleWrap(p.muted, row.left, true);
     if (row.leftKind == "label")
-        return sgrSectionLabel ~ row.left ~ sgrReset;
-    return colorizeCommandSpec(row.left, color);
+        return styleWrap(p.sectionLabel, row.left, true);
+    return colorizeCommandSpecImpl(row.left, p, true);
 }
 
-private string styleRightCell(const HelpRow row, string text, bool color) {
-    if (!color || !text.length) return text;
+private string styleRightCell(const HelpRow row, string text, const HelpPalette p) {
+    if (!p.enabled || !text.length) return text;
     if (row.rightKind == "link")
-        return styleLink(text, color);
+        return styleLink(text, p);
     if (row.rightKind == "plain")
-        return styleInlineCommands(text, color, false);
-    return styleInlineCommands(text, color, true);
+        return styleInlineCommands(text, p, p.prose);
+    return styleInlineCommands(text, p, p.secondary);
 }
 
 // ---- Shared column formatter ----
@@ -480,11 +627,11 @@ int computeColumnWidth(const HelpRow[] rows, int textW) {
     return min(cap, maxLeft);
 }
 
-string[] formatRows(const HelpRow[] rows, int textW, int col, bool color) {
+string[] formatRows(const HelpRow[] rows, int textW, int col, const HelpPalette p) {
     string[] outLines;
     int descW = textW - 2 - col - 2;
     foreach (r; rows) {
-        string styledLeft = styleLeftCell(r, color);
+        string styledLeft = styleLeftCell(r, p);
         int leftW = displayWidthPlain(r.left);
         bool isLink = (r.rightKind == "link");
         if (textW < 50 || descW < 20) {
@@ -492,17 +639,17 @@ string[] formatRows(const HelpRow[] rows, int textW, int col, bool color) {
             if (r.right.length) {
                 if (isLink) {
                     // Keep URLs intact on their own indented line for copy/click safety.
-                    outLines ~= "      " ~ styleLink(r.right, color);
+                    outLines ~= "      " ~ styleLink(r.right, p);
                 } else {
                     foreach (ln; wrapKeepingCommands(r.right, max(12, textW - 6)))
-                        outLines ~= "      " ~ styleRightCell(r, ln, color);
+                        outLines ~= "      " ~ styleRightCell(r, ln, p);
                 }
             }
             continue;
         }
         if (isLink && displayWidthPlain(r.right) > descW) {
             outLines ~= "  " ~ styledLeft;
-            outLines ~= "      " ~ styleLink(r.right, color);
+            outLines ~= "      " ~ styleLink(r.right, p);
             continue;
         }
         if (leftW > col) {
@@ -510,7 +657,7 @@ string[] formatRows(const HelpRow[] rows, int textW, int col, bool color) {
             if (r.right.length) {
                 string pad = replicate(" ", 2 + col + 2);
                 foreach (ln; wrapKeepingCommands(r.right, descW))
-                    outLines ~= pad ~ styleRightCell(r, ln, color);
+                    outLines ~= pad ~ styleRightCell(r, ln, p);
             }
             continue;
         }
@@ -519,14 +666,18 @@ string[] formatRows(const HelpRow[] rows, int textW, int col, bool color) {
             continue;
         }
         auto ls = wrapKeepingCommands(r.right, descW);
-        outLines ~= "  " ~ styledLeft ~ replicate(" ", col - leftW) ~ "  " ~ styleRightCell(r, ls[0], color);
+        outLines ~= "  " ~ styledLeft ~ replicate(" ", col - leftW) ~ "  " ~ styleRightCell(r, ls[0], p);
         if (ls.length > 1) {
             string pad = replicate(" ", 2 + col + 2);
             foreach (ln; ls[1 .. $])
-                outLines ~= pad ~ styleRightCell(r, ln, color);
+                outLines ~= pad ~ styleRightCell(r, ln, p);
         }
     }
     return outLines;
+}
+
+string[] formatRows(const HelpRow[] rows, int textW, int col, bool color) {
+    return formatRows(rows, textW, col, resolvePalette(color));
 }
 
 // ---- Helpers for extracting metadata, usage, commands ----
@@ -553,7 +704,7 @@ private string ellChar(bool unicode) {
     return unicode ? "\u2026" : "...";
 }
 
-private string[] buildMissingHelpLines(InstallHint hint, int textW, bool unicode, bool color) {
+private string[] buildMissingHelpLines(InstallHint hint, int textW, bool unicode, const HelpPalette p) {
     string mark = unicode ? "\u2717" : "no:";
     string hang = unicode ? "  " : "    ";
     int wrapW = max(16, textW - cast(int) hang.length);
@@ -563,62 +714,66 @@ private string[] buildMissingHelpLines(InstallHint hint, int textW, bool unicode
     string full = mark ~ " `help` app is not installed. " ~ tail;
     auto wrapped = wrapKeepingCommands(full, wrapW);
     foreach (idx, ref ln; wrapped) {
-        ln = styleStatusLine(ln, idx == 0, false, unicode, color, false);
+        ln = styleStatusLine(ln, idx == 0, false, unicode, p, p.operand);
         if (idx > 0)
             ln = hang ~ ln;
     }
     return wrapped;
 }
 
-private string[] detectionLines(string invokedAs, int textW, bool effTTY, bool unicode, bool color) {
+private string[] buildMissingHelpLines(InstallHint hint, int textW, bool unicode, bool color) {
+    return buildMissingHelpLines(hint, textW, unicode, resolvePalette(color));
+}
+
+private string[] detectionLines(string invokedAs, int textW, bool effTTY, bool unicode, const HelpPalette p) {
     if (!effTTY) return [];
     if (environment.get("PROHELP_QUIET", "") == "1") return [];
     auto probe = probeRegistration();
     bool installed = probe.looksConfigured;
     if (!installed)
-        return buildMissingHelpLines(globalHelpInstallHint(probe.onPath), textW, unicode, color);
+        return buildMissingHelpLines(globalHelpInstallHint(probe.onPath), textW, unicode, p);
     string mark = unicode ? "\u2713" : "yes:";
     string text = mark ~ " Global `help` app is installed: `help " ~ invokedAs ~ " <topic>` works in this shell.";
     string hang = unicode ? "  " : "    ";
     int wrapW = max(16, textW - cast(int) hang.length);
     auto wrapped = wrapKeepingCommands(text, wrapW);
     foreach (idx, ref ln; wrapped) {
-        ln = styleStatusLine(ln, idx == 0, true, unicode, color, true);
+        ln = styleStatusLine(ln, idx == 0, true, unicode, p, p.muted);
         if (idx > 0)
             ln = hang ~ ln;
     }
     return wrapped;
 }
 
-private string styleStatusLine(string ln, bool firstLine, bool ok, bool unicode, bool color, bool faintBody = true) {
-    if (!color) return ln;
+private string styleStatusLine(string ln, bool firstLine, bool ok, bool unicode, const HelpPalette p, string bodySgr) {
+    if (!p.enabled) return ln;
     string mark = ok ? (unicode ? "\u2713" : "yes:") : (unicode ? "\u2717" : "no:");
-    string markSgr = ok ? sgrOk : sgrErr;
+    string markSgr = ok ? p.statusOk : p.statusErr;
     string rest = ln;
     string prefix = "";
     if (firstLine && ln.startsWith(mark)) {
-        prefix = markSgr ~ mark ~ sgrReset;
+        prefix = styleWrap(markSgr, mark, true);
         rest = ln[mark.length .. $];
     }
     auto sb = appender!string();
     sb.put(prefix);
     size_t pos = 0;
-    bool faintOpen = false;
-    void openFaint() {
-        if (faintBody && !faintOpen) { sb.put(sgrDim); faintOpen = true; }
+    bool bodyOpen = false;
+    void openBody() {
+        if (bodySgr.length && !bodyOpen) { sb.put(bodySgr); bodyOpen = true; }
     }
-    void closeFaint() {
-        if (faintOpen) { sb.put(sgrReset); faintOpen = false; }
+    void closeBody() {
+        if (bodyOpen) { sb.put(sgrReset); bodyOpen = false; }
     }
     while (pos < rest.length) {
         auto tick = rest.indexOf('`', pos);
         auto http = rest.indexOf("https://", pos);
         if (http >= 0 && (tick < 0 || http < tick)) {
             if (http > pos) {
-                openFaint();
+                openBody();
                 sb.put(rest[pos .. http]);
             }
-            closeFaint();
+            closeBody();
             size_t endUrl = http;
             while (endUrl < rest.length && rest[endUrl] != ' ' && rest[endUrl] != '`')
                 endUrl++;
@@ -630,30 +785,30 @@ private string styleStatusLine(string ln, bool firstLine, bool ok, bool unicode,
                 else
                     break;
             }
-            sb.put(sgrLink ~ rest[http .. endUrl] ~ sgrReset);
+            sb.put(styleWrap(p.link, rest[http .. endUrl], true));
             pos = endUrl;
             continue;
         }
         if (tick >= 0) {
             auto close = rest.indexOf('`', tick + 1);
             if (close > tick) {
-                if (tick + 1 > pos) {
-                    openFaint();
-                    sb.put(rest[pos .. tick + 1]);
+                if (tick > pos) {
+                    openBody();
+                    sb.put(rest[pos .. tick]);
                 }
-                closeFaint();
-                sb.put(sgrCommand ~ rest[tick + 1 .. close] ~ sgrReset);
-                openFaint();
-                sb.put("`");
+                closeBody();
+                sb.put(styleWrap(p.muted, "`", true));
+                sb.put(colorizeCommandSpecImpl(rest[tick + 1 .. close], p, true));
+                sb.put(styleWrap(p.muted, "`", true));
                 pos = close + 1;
                 continue;
             }
         }
-        openFaint();
+        openBody();
         sb.put(rest[pos .. $]);
         break;
     }
-    closeFaint();
+    closeBody();
     return sb.data;
 }
 
@@ -842,21 +997,62 @@ private bool isBuiltinOrReservedTopicName(string name) {
         || name == "exit-codes";
 }
 
-private void styleIdentityLines(ref string[] lines, string titlePart, string metaSuffix, bool color) {
-    if (!color || !titlePart.length || lines.length == 0)
+private void styleIdentityLines(ref string[] lines, string titlePart, string metaSuffix, string dash, const HelpPalette p) {
+    if (!p.enabled || !titlePart.length || lines.length == 0)
         return;
-    if (lines[0].startsWith(titlePart)) {
-        lines[0] = sgrTitle ~ titlePart ~ sgrReset ~ lines[0][titlePart.length .. $];
-    }
-    if (!metaSuffix.length)
-        return;
-    string needle = metaSuffix.strip();
-    foreach (ref ln; lines[0 .. min(lines.length, 2)]) {
-        auto idx = ln.indexOf(needle);
-        if (idx >= 0) {
-            ln = ln[0 .. idx] ~ sgrDim ~ needle ~ sgrReset ~ ln[idx + needle.length .. $];
-            break;
+    string metaNeedle = metaSuffix.strip();
+    string sepMid = dash.length ? (" " ~ dash ~ " ") : "";
+    string sepLead = dash.length ? (dash ~ " ") : "";
+
+    string styleTail(string s, bool allowLeadDash) {
+        if (!s.length) return "";
+        if (sepMid.length) {
+            auto dIdx = s.indexOf(sepMid);
+            if (dIdx >= 0)
+                return styleWrap(p.prose, s[0 .. dIdx], true)
+                    ~ styleWrap(p.muted, sepMid, true)
+                    ~ styleWrap(p.prose, s[dIdx + sepMid.length .. $], true);
         }
+        if (allowLeadDash && sepLead.length && s.startsWith(sepLead))
+            return styleWrap(p.muted, sepLead, true)
+                ~ styleWrap(p.prose, s[sepLead.length .. $], true);
+        return styleWrap(p.prose, s, true);
+    }
+
+    bool metaDone = !metaNeedle.length;
+    if (lines[0].startsWith(titlePart)) {
+        string rest = lines[0][titlePart.length .. $];
+        auto sb = appender!string();
+        sb.put(styleWrap(p.title, titlePart, true));
+        if (!metaDone) {
+            auto idx = rest.indexOf(metaNeedle);
+            if (idx >= 0) {
+                sb.put(styleWrap(p.prose, rest[0 .. idx], true));
+                sb.put(styleWrap(p.muted, metaNeedle, true));
+                sb.put(styleTail(rest[idx + metaNeedle.length .. $], false));
+                metaDone = true;
+            } else {
+                sb.put(styleTail(rest, false));
+            }
+        } else {
+            sb.put(styleTail(rest, false));
+        }
+        lines[0] = sb.data;
+    }
+
+    foreach (i; 1 .. lines.length) {
+        string ln = lines[i];
+        if (!metaDone && i == 1) {
+            auto idx = ln.indexOf(metaNeedle);
+            if (idx >= 0) {
+                lines[i] = styleWrap(p.prose, ln[0 .. idx], true)
+                    ~ styleWrap(p.muted, metaNeedle, true)
+                    ~ styleTail(ln[idx + metaNeedle.length .. $], false);
+                metaDone = true;
+                continue;
+            }
+        }
+        lines[i] = styleTail(ln, i == 1);
     }
 }
 
@@ -869,6 +1065,7 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
         int width, bool isTTY, bool color) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
+    auto p = resolvePalette(color);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
@@ -881,7 +1078,7 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
     if (effTTY)
         lines.put(renderStartMarker(unicode, color));
 
-    // Header: bold neutral title + faint (cmd version) + normal summary.
+    // Header: L1 peak bold title + L5 muted (cmd version) & dash + L2 soft white summary.
     string titlePart = cmdDisplay;
     string metaSuffix = "";
     if (cmd.title.length && cmd.title.toLower() != cmdDisplay.toLower()) {
@@ -895,10 +1092,10 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
     auto headWrapped = wrapPlain(headPlain, textW);
     foreach (ref ln; headWrapped)
         ln = restoreSpaces(ln);
-    styleIdentityLines(headWrapped, titlePart, metaPlain, color);
+    styleIdentityLines(headWrapped, titlePart, metaPlain, dash, p);
     lines.put(headWrapped);
 
-    // Brief description paragraph (normal prose weight, capped at 6 lines on TTY).
+    // Brief description paragraph (L2 soft white prose, capped at 6 lines on TTY).
     if (desc.length && desc != sum) {
         lines.put("");
         auto dLines = wrapKeepingCommands(desc, textW);
@@ -906,15 +1103,15 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
         if (capped)
             dLines = dLines[0 .. 6];
         foreach (ln; dLines)
-            lines.put(styleInlineCommands(ln, color, false));
+            lines.put(styleInlineCommands(ln, p, p.prose));
         if (capped) {
             string more = ellChar(unicode) ~ " (see `" ~ cmdDisplay ~ " help info` for full description)";
             foreach (ln; wrapKeepingCommands(more, textW))
-                lines.put(styleFaintWithInlineCommands(ln, color));
+                lines.put(styleInlineCommands(ln, p, p.muted));
         }
     }
 
-    // Relevant links section (standardized labels, dim keys, underlined cyan URLs).
+    // Relevant links section (standardized L5 labels, muted slate-teal underlined URLs).
     HelpRow[] linkRows;
     if (cmd.docsUrl.length && !docsRepeatsRepo(cmd.docsUrl, cmd.homepage))
         linkRows ~= HelpRow("Docs", cmd.docsUrl, "dim", "link");
@@ -927,26 +1124,26 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
 
     if (linkRows.length) {
         lines.put("");
-        lines.put(styleLabel("Links:", color));
+        lines.put(styleLabel("Links:", p));
         int col = computeColumnWidth(linkRows, textW);
-        lines.put(formatRows(linkRows, textW, col, color));
+        lines.put(formatRows(linkRows, textW, col, p));
     }
 
-    // Help invocation instructions: ALWAYS include local `-h` and global `help <cmd> <topic>`.
+    // Help invocation instructions: ALWAYS include local `-h` (L3) and global `help <cmd> <topic>` (L4).
     lines.put("");
     string localHint = "Type `" ~ cmdDisplay ~ " -h` for usage details, or `" ~ cmdDisplay ~ " help topics` to browse all topics.";
     foreach (ln; wrapKeepingCommands(localHint, textW))
-        lines.put(styleInlineCommands(ln, color, false));
+        lines.put(styleInlineCommands(ln, p, p.operand));
 
     string globalHint = "Or use `help " ~ cmdDisplay ~ " <topic>` (or `help " ~ cmdDisplay ~ "`) with the global `help` command.";
     foreach (ln; wrapKeepingCommands(globalHint, textW))
-        lines.put(styleFaintWithInlineCommands(ln, color));
+        lines.put(styleInlineCommands(ln, p, p.secondary));
 
-    // Extra line when the global `help` app is not installed (TTY only).
+    // Extra line when the global `help` app is not installed (TTY only, L3 body).
     if (effTTY && environment.get("PROHELP_QUIET", "") != "1") {
         auto probe = probeRegistration();
         if (!probe.looksConfigured)
-            lines.put(buildMissingHelpLines(globalHelpInstallHint(probe.onPath), textW, unicode, color));
+            lines.put(buildMissingHelpLines(globalHelpInstallHint(probe.onPath), textW, unicode, p));
     }
 
     return lines.data.join("\n") ~ "\n";
@@ -957,6 +1154,7 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
         int width, int height, bool isTTY, bool color, int page = 1, bool emitStartMarker = true) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
+    auto p = resolvePalette(color);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
@@ -971,13 +1169,13 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
         int maxTwo = max(displayWidthPlain(cmdDisplay) + 8, textW * 2 - 4);
         head = wrapPlain(truncatePlain(plainId, maxTwo, ellChar(unicode)), textW);
     }
-    styleIdentityLines(head, cmdDisplay, verPart, color);
+    styleIdentityLines(head, cmdDisplay, verPart, dash, p);
     if (effTTY && emitStartMarker)
         head = [renderStartMarker(unicode, color)] ~ head;
 
     string ptrPlain = "For all help topics, type `" ~ cmdDisplay ~ " help topics`. Usage topic is printed below.";
     foreach (ln; wrapKeepingCommands(ptrPlain, textW))
-        head ~= styleFaintWithInlineCommands(ln, color);
+        head ~= styleInlineCommands(ln, p, p.secondary);
     head ~= "";
 
     auto usageRows = extractUsageRows(cmd, cmdDisplay);
@@ -991,8 +1189,8 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
     HelpBlock[] secBlocks;
     {
         HelpBlock ub;
-        ub.lines ~= styleLabel("Usage:", color);
-        ub.lines ~= formatRows(usageRows, textW, col, color);
+        ub.lines ~= styleLabel("Usage:", p);
+        ub.lines ~= formatRows(usageRows, textW, col, p);
         ub.lines ~= "";
         secBlocks ~= ub;
     }
@@ -1001,16 +1199,16 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
         string lbl = (effTTY || b.topicPath == "topics")
             ? (b.heading ~ ":")
             : (b.heading ~ " (" ~ cmdDisplay ~ " help " ~ b.topicPath ~ "):");
-        hb.lines ~= styleLabel(lbl, color);
+        hb.lines ~= styleLabel(lbl, p);
         if (b.rows.length)
-            hb.lines ~= formatRows(b.rows, textW, col, color);
+            hb.lines ~= formatRows(b.rows, textW, col, p);
         else if (b.bodyFallback.length)
             hb.lines ~= wrapKeepingCommands(b.bodyFallback, textW);
         hb.lines ~= "";
         secBlocks ~= hb;
     }
 
-    auto det = detectionLines(cmdDisplay, textW, effTTY, unicode, color);
+    auto det = detectionLines(cmdDisplay, textW, effTTY, unicode, p);
 
     string[] full;
     full ~= head;
@@ -1048,7 +1246,7 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
             : "Page " ~ n.to!string ~ "/" ~ total.to!string ~ " (last). Type `" ~ cmdDisplay ~ " help 1` for the first page.";
         string[] f;
         foreach (ln; wrapKeepingCommands(hint, textW))
-            f ~= styleFaintWithInlineCommands(ln, color);
+            f ~= styleInlineCommands(ln, p, p.muted);
         f ~= det;
         return f;
     }
@@ -1070,18 +1268,18 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
     pages ~= cur;
 
     int total = cast(int) pages.length;
-    foreach (idx, ref p; pages) {
+    foreach (idx, ref pg; pages) {
         if (idx > 0) {
             string[] ch = [cmdDisplay ~ verPart
                 ~ " " ~ dash ~ " help, page " ~ (idx + 1).to!string ~ "/" ~ total.to!string];
-            styleIdentityLines(ch, cmdDisplay, verPart, color);
+            styleIdentityLines(ch, cmdDisplay, verPart, dash, p);
             if (effTTY && emitStartMarker) {
-                p[0] = renderStartMarker(unicode, color);
-                p[1] = ch[0];
-                p[2] = "";
+                pg[0] = renderStartMarker(unicode, color);
+                pg[1] = ch[0];
+                pg[2] = "";
             } else {
-                p[0] = ch[0];
-                p[1] = "";
+                pg[0] = ch[0];
+                pg[1] = "";
             }
         }
     }
@@ -1100,6 +1298,7 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
         int width, bool isTTY, bool color) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
+    auto p = resolvePalette(color);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
@@ -1139,20 +1338,20 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
         lines.put(renderStartMarker(unicode, color));
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
     string[] headArr = [cmdDisplay ~ verPart ~ " " ~ dash ~ " help topics"];
-    styleIdentityLines(headArr, cmdDisplay, verPart, color);
+    styleIdentityLines(headArr, cmdDisplay, verPart, dash, p);
     lines.put(headArr[0]);
     lines.put("");
-    lines.put(styleLabel("Topics:", color));
-    lines.put(formatRows(rows, textW, col, color));
+    lines.put(styleLabel("Topics:", p));
+    lines.put(formatRows(rows, textW, col, p));
     lines.put("");
 
     string openHint = "Open: `" ~ cmdDisplay ~ " help <topic>`    All: `" ~ cmdDisplay ~ " help all`    JSON: `" ~ cmdDisplay ~ " help/json`";
     foreach (ln; wrapKeepingCommands(openHint, textW))
-        lines.put(styleFaintWithInlineCommands(ln, color));
+        lines.put(styleInlineCommands(ln, p, p.secondary));
     if (effTTY) {
         string tuiHint = "Interactive (takes over the terminal): `" ~ cmdDisplay ~ " help/interact`";
         foreach (ln; wrapKeepingCommands(tuiHint, textW))
-            lines.put(styleFaintWithInlineCommands(ln, color));
+            lines.put(styleInlineCommands(ln, p, p.muted));
     }
     return lines.data.join("\n") ~ "\n";
 }
@@ -1162,17 +1361,18 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
         int width, bool isTTY, bool color, bool conformsSet, bool conforms, bool emitStartMarker = true) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
+    auto p = resolvePalette(color);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
     string okMark = unicode ? "\u2713" : "yes:";
     string noMark = unicode ? "\u2717" : "no:";
 
-    string[] formatMarkBlock(string text, bool isOk, bool faintBody = true) {
+    string[] formatMarkBlock(string text, bool isOk, string bodySgr) {
         string[] outL;
         auto wrapped = wrapKeepingCommands(text, max(16, textW - 4));
         foreach (i, ln; wrapped) {
-            string styled = styleStatusLine(ln, i == 0, isOk, unicode, color, faintBody);
+            string styled = styleStatusLine(ln, i == 0, isOk, unicode, p, bodySgr);
             outL ~= (i == 0 ? "  " : "    ") ~ styled;
         }
         return outL;
@@ -1183,38 +1383,38 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
         lines.put(renderStartMarker(unicode, color));
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
     string[] headArr = [cmdDisplay ~ verPart ~ " " ~ dash ~ " info"];
-    styleIdentityLines(headArr, cmdDisplay, verPart, color);
+    styleIdentityLines(headArr, cmdDisplay, verPart, dash, p);
     lines.put(headArr[0]);
     lines.put("");
-    lines.put(styleLabel("Conformance:", color));
+    lines.put(styleLabel("Conformance:", p));
 
     bool freecliOk = conformsSet && conforms;
     lines.put(formatMarkBlock(
         freecliOk
             ? okMark ~ " This app complies with the FreeCLI specification at https://freecli.org."
             : noMark ~ " This app has not been checked against the FreeCLI specification.",
-        freecliOk));
+        freecliOk, p.secondary));
     lines.put(formatMarkBlock(
         okMark ~ " This app uses the ProHelp system at https://prohelp.freecli.org.",
-        true));
+        true, p.secondary));
 
     auto probe = probeRegistration();
     bool installed = probe.looksConfigured;
     if (installed) {
         lines.put(formatMarkBlock(
             okMark ~ " Global `help` app is installed: `help " ~ cmdDisplay ~ " <topic>` works in this shell.",
-            true));
+            true, p.muted));
     } else {
         auto hint = globalHelpInstallHint(probe.onPath);
         string tail = hint.isUrl
             ? "Try installing from " ~ hint.target ~ " to use the global help system."
             : "Try installing with `" ~ hint.target ~ "` to use the global help system.";
-        lines.put(formatMarkBlock(noMark ~ " `help` app is not installed. " ~ tail, false, false));
+        lines.put(formatMarkBlock(noMark ~ " `help` app is not installed. " ~ tail, false, p.operand));
     }
 
     lines.put("");
 
-    // Dim keys, full-contrast values (URLs underlined cyan). No globe emoji to keep blue free for apps.
+    // L5 muted keys, L2 soft white values (muted slate-teal underlined URLs).
     HelpRow[] aboutRows;
     if (cmd.title.length && cmd.title.toLower() != cmdDisplay.toLower())
         aboutRows ~= HelpRow("Title", cmd.title, "dim", "plain");
@@ -1238,8 +1438,8 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
     aboutRows ~= HelpRow("Locale", localeCode.length ? localeCode : "en", "dim", "plain");
 
     int col = computeColumnWidth(aboutRows, textW);
-    lines.put(styleLabel("About:", color));
-    lines.put(formatRows(aboutRows, textW, col, color));
+    lines.put(styleLabel("About:", p));
+    lines.put(formatRows(aboutRows, textW, col, p));
 
     return lines.data.join("\n") ~ "\n";
 }
@@ -1250,6 +1450,7 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
         bool isTTY, bool color, int page = 1, bool emitStartMarker = true) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
+    auto p = resolvePalette(color);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
@@ -1260,11 +1461,11 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
         head ~= renderStartMarker(unicode, color);
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
     string[] titleArr = [cmdDisplay ~ verPart ~ " " ~ dash ~ " " ~ pathLabel];
-    styleIdentityLines(titleArr, cmdDisplay, verPart, color);
+    styleIdentityLines(titleArr, cmdDisplay, verPart, dash, p);
     head ~= titleArr[0];
     if (sec.summary.length) {
         foreach (ln; wrapKeepingCommands(sec.summary, textW))
-            head ~= styleInlineCommands(ln, color, false);
+            head ~= styleInlineCommands(ln, p, p.prose);
     }
     head ~= "";
 
@@ -1294,14 +1495,14 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
                 auto wrapped = wrapKeepingCommands(bodyPart, displayWidthPlain(bodyPart) > avail ? contAvail : avail);
                 foreach (i, wl; wrapped) {
                     if (i == 0)
-                        b.lines ~= leadPad ~ colorizeCommandSpec(wl, color);
+                        b.lines ~= leadPad ~ colorizeCommandSpecImpl(wl, p, true);
                     else
-                        b.lines ~= leadPad ~ "    " ~ colorizeCommandArgsOnly(wl, color);
+                        b.lines ~= leadPad ~ "    " ~ colorizeCommandArgsOnly(wl, p);
                 }
             } else {
                 auto wrapped = wrapKeepingCommands(bodyPart, avail);
                 foreach (wl; wrapped)
-                    b.lines ~= leadPad ~ styleInlineCommands(wl, color, false);
+                    b.lines ~= leadPad ~ styleInlineCommands(wl, p, p.prose);
             }
         }
         b.lines ~= "";
@@ -1331,22 +1532,22 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
 
     if (subRows.length) {
         HelpBlock b;
-        b.lines ~= styleLabel(sec.listsCommands ? "Commands:" : "Topics:", color);
-        b.lines ~= formatRows(subRows, textW, col, color);
+        b.lines ~= styleLabel(sec.listsCommands ? "Commands:" : "Topics:", p);
+        b.lines ~= formatRows(subRows, textW, col, p);
         b.lines ~= "";
         blocks ~= b;
     }
     if (optRows.length) {
         HelpBlock b;
-        b.lines ~= styleLabel("Options:", color);
-        b.lines ~= formatRows(optRows, textW, col, color);
+        b.lines ~= styleLabel("Options:", p);
+        b.lines ~= formatRows(optRows, textW, col, p);
         b.lines ~= "";
         blocks ~= b;
     }
     if (exRows.length) {
         HelpBlock b;
-        b.lines ~= styleLabel("Examples:", color);
-        b.lines ~= formatRows(exRows, textW, col, color);
+        b.lines ~= styleLabel("Examples:", p);
+        b.lines ~= formatRows(exRows, textW, col, p);
         b.lines ~= "";
         blocks ~= b;
     }
@@ -1357,7 +1558,7 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
         return outL.join("\n") ~ "\n";
     }
 
-    auto det = detectionLines(cmdDisplay, textW, effTTY, unicode, color);
+    auto det = detectionLines(cmdDisplay, textW, effTTY, unicode, p);
 
     string[] full = head.dup;
     foreach (b; blocks)
@@ -1389,7 +1590,7 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
             : "Page " ~ n.to!string ~ "/" ~ total.to!string ~ " (last). Type `" ~ topicCmd ~ " 1` for the first page.";
         string[] f;
         foreach (ln; wrapKeepingCommands(hint, textW))
-            f ~= styleFaintWithInlineCommands(ln, color);
+            f ~= styleInlineCommands(ln, p, p.muted);
         f ~= det;
         return f;
     }
@@ -1411,18 +1612,18 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
     pages ~= cur;
 
     int total = cast(int) pages.length;
-    foreach (idx, ref p; pages) {
+    foreach (idx, ref pg; pages) {
         if (idx > 0) {
             string[] ch = [cmdDisplay ~ verPart
                 ~ " " ~ dash ~ " " ~ pathLabel ~ ", page " ~ (idx + 1).to!string ~ "/" ~ total.to!string];
-            styleIdentityLines(ch, cmdDisplay, verPart, color);
+            styleIdentityLines(ch, cmdDisplay, verPart, dash, p);
             if (effTTY && emitStartMarker) {
-                p[0] = renderStartMarker(unicode, color);
-                p[1] = ch[0];
-                p[2] = "";
+                pg[0] = renderStartMarker(unicode, color);
+                pg[1] = ch[0];
+                pg[2] = "";
             } else {
-                p[0] = ch[0];
-                p[1] = "";
+                pg[0] = ch[0];
+                pg[1] = "";
             }
         }
     }
@@ -1567,13 +1768,56 @@ unittest {
     assert(wPipe.canFind("help dubx <topic>"), wPipe);
     assert(!wPipe.canFind("app is not installed"), wPipe);
 
-    // Color mode: bold neutral title, cyan commands/links, single-glyph red mark (no bold green).
+    // Color mode: 16-color ANSI fallback (green command, teal/cyan flag+link, red error glyph).
+    environment["PROHELP_COLOR_MODE"] = "16";
+    scope (exit) {
+        environment.remove("PROHELP_COLOR_MODE");
+        environment.remove("PROHELP_THEME");
+        environment.remove("COLORFGBG");
+    }
     auto wColor = renderWelcome(cmd, "dubx", "en", 100, true, true);
     assert(wColor.canFind("\033[1mdubx\033[0m"), wColor);
-    assert(wColor.canFind("\033[1;36m"), wColor);
+    assert(wColor.canFind("\033[1;32m"), wColor);
+    assert(wColor.canFind("\033[36m"), wColor);
     assert(wColor.canFind("\033[4;36m"), wColor);
     assert(wColor.canFind("\033[31m\u2717\033[0m"), wColor);
-    assert(!wColor.canFind("\033[1;32m"), wColor);
+
+    // Theme detection: explicit PROHELP_THEME and COLORFGBG.
+    environment["PROHELP_THEME"] = "light";
+    assert(detectHelpTheme() == HelpTheme.light);
+    environment["PROHELP_THEME"] = "dark";
+    assert(detectHelpTheme() == HelpTheme.dark);
+    environment.remove("PROHELP_THEME");
+    environment["COLORFGBG"] = "0;15";
+    assert(detectHelpTheme() == HelpTheme.light);
+    environment["COLORFGBG"] = "15;0";
+    assert(detectHelpTheme() == HelpTheme.dark);
+    environment.remove("COLORFGBG");
+
+    // TrueColor Dark palette: 5-tier neutral ladder + low-sat Sage Green / Teal / Slate-Teal.
+    environment["PROHELP_COLOR_MODE"] = "truecolor";
+    environment["PROHELP_THEME"] = "dark";
+    auto wDark = renderWelcome(cmd, "dubx", "en", 100, true, true);
+    assert(wDark.canFind("\033[1;38;2;242;245;248m"), wDark); // L1 title
+    assert(wDark.canFind("\033[38;2;207;214;222m"), wDark);   // L2 prose
+    assert(wDark.canFind("\033[38;2;174;184;197m"), wDark);   // L3 operand/cue
+    assert(wDark.canFind("\033[38;2;140;151;167m"), wDark);   // L4 secondary
+    assert(wDark.canFind("\033[38;2;109;121;138m"), wDark);   // L5 muted
+    assert(wDark.canFind("\033[1;38;2;130;191;158m"), wDark); // Sage green cmd
+    assert(wDark.canFind("\033[38;2;112;174;178m"), wDark);   // Muted teal flag
+    assert(wDark.canFind("\033[4;38;2;118;166;189m"), wDark); // Slate-teal link
+    assert(wDark.canFind("\033[1;38;2;130;191;158mdubx\033[0m \033[38;2;112;174;178m-h\033[0m"), wDark);
+    assert(wDark.canFind("\033[38;2;174;184;197m<topic>\033[0m"), wDark);
+
+    // TrueColor Light palette: crisp dark-on-light contrast.
+    environment["PROHELP_THEME"] = "light";
+    auto wLight = renderWelcome(cmd, "dubx", "en", 100, true, true);
+    assert(wLight.canFind("\033[1;38;2;17;22;29m"), wLight);  // L1 title
+    assert(wLight.canFind("\033[1;38;2;45;117;82m"), wLight); // Forest sage cmd
+    assert(wLight.canFind("\033[38;2;38;108;115m"), wLight);  // Deep teal flag
+    assert(wLight.canFind("\033[4;38;2;46;98;126m"), wLight); // Steel-teal link
+    environment.remove("PROHELP_THEME");
+    environment["PROHELP_COLOR_MODE"] = "16";
 
     // Landing page: compact command signature omits optional [--release] flag.
     environment["PROHELP_SIMULATE_HELP_APP"] = "1";
@@ -1616,7 +1860,7 @@ unittest {
     assert(!joined.canFind("`https://"), joined);
     assert(joined.canFind("\033[4;36mhttps://prohelp.freecli.org\033[0m"), joined);
 
-    // Start marker: Consolas-safe Unicode, Neutral+Cyan SGR only, ASCII fallback, TTY-only.
+    // Start marker: Consolas-safe Unicode, 16-col width, ANSI-16 & TrueColor palettes, ASCII fallback, TTY-only.
     environment.remove("PROHELP_FORCE_TTY");
     environment.remove("PROHELP_ASCII");
     environment.remove("PROHELP_UNICODE");
@@ -1625,11 +1869,18 @@ unittest {
     assert(markerPlain.canFind("\u25AB\u25AA\u25B8"), markerPlain);
     assert(!markerPlain.canFind("\033["), markerPlain);
 
-    auto markerColor = renderStartMarker(true, true);
-    assert(markerColor.canFind("\033[2m") && markerColor.canFind("\033[36m") && markerColor.canFind("\033[1;36m"), markerColor);
-    assert(!markerColor.canFind("\033[31m") && !markerColor.canFind("\033[32m")
-        && !markerColor.canFind("\033[33m") && !markerColor.canFind("\033[34m")
-        && !markerColor.canFind("\033[35m"), markerColor);
+    environment["PROHELP_COLOR_MODE"] = "16";
+    auto marker16 = renderStartMarker(true, true);
+    assert(marker16.canFind("\033[2m") && marker16.canFind("\033[36m") && marker16.canFind("\033[1;32m"), marker16);
+    assert(!marker16.canFind("\033[31m") && !marker16.canFind("\033[33m")
+        && !marker16.canFind("\033[34m") && !marker16.canFind("\033[35m"), marker16);
+
+    environment["PROHELP_COLOR_MODE"] = "truecolor";
+    environment["PROHELP_THEME"] = "dark";
+    auto markerTC = renderStartMarker(true, true);
+    assert(markerTC.canFind("130;191;158") && markerTC.canFind("112;174;178") && markerTC.canFind("109;121;138"), markerTC);
+    environment.remove("PROHELP_THEME");
+    environment.remove("PROHELP_COLOR_MODE");
 
     assert(renderStartMarker(false, false) == ".:> ==----------");
 

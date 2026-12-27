@@ -57,6 +57,7 @@ function runCapture(exe, cmdArgs, extraEnv = {}) {
   const env = {
     ...process.env,
     TERM: "xterm-256color",
+    COLORTERM: "truecolor",
     FORCE_COLOR: "1",
     PROHELP_FORCE_TTY: "1",
     PROHELP_UNICODE: "1",
@@ -91,7 +92,7 @@ function escapeHtml(s) {
 
 function ansiToHtml(text) {
   const re = /\x1b\[([0-9;]*)m/g;
-  let state = { bold: false, dim: false, underline: false, fg: null };
+  let state = { bold: false, dim: false, underline: false, fg: null, rgb: null };
   let out = "";
   let last = 0;
 
@@ -101,7 +102,8 @@ function ansiToHtml(text) {
     if (state.dim) cls.push("a-d");
     if (state.underline) cls.push("a-u");
     if (state.fg) cls.push(`a-${state.fg}`);
-    return cls.length ? `<span class="${cls.join(" ")}">` : "";
+    const style = state.rgb ? ` style="color:${state.rgb}"` : "";
+    return cls.length || style ? `<span${cls.length ? ` class="${cls.join(" ")}"` : ""}${style}>` : "";
   };
 
   const emitChunk = (chunk) => {
@@ -114,16 +116,22 @@ function ansiToHtml(text) {
   while ((m = re.exec(text)) !== null) {
     emitChunk(text.slice(last, m.index));
     const codes = m[1] ? m[1].split(";").map((n) => parseInt(n, 10)) : [0];
-    for (const c of codes) {
-      if (c === 0 || Number.isNaN(c)) state = { bold: false, dim: false, underline: false, fg: null };
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i];
+      if (c === 0 || Number.isNaN(c)) state = { bold: false, dim: false, underline: false, fg: null, rgb: null };
       else if (c === 1) state.bold = true;
       else if (c === 2) state.dim = true;
       else if (c === 4) state.underline = true;
       else if (c === 22) { state.bold = false; state.dim = false; }
       else if (c === 24) state.underline = false;
-      else if (c === 39) state.fg = null;
-      else if (c >= 30 && c <= 37) state.fg = `c${c}`;
-      else if (c >= 90 && c <= 97) state.fg = `c${c}`;
+      else if (c === 38 && codes[i + 1] === 2 && i + 4 < codes.length) {
+        state.fg = null;
+        state.rgb = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`;
+        i += 4;
+      }
+      else if (c === 39) { state.fg = null; state.rgb = null; }
+      else if (c >= 30 && c <= 37) { state.rgb = null; state.fg = `c${c}`; }
+      else if (c >= 90 && c <= 97) { state.rgb = null; state.fg = `c${c}`; }
     }
     last = re.lastIndex;
   }
@@ -401,28 +409,58 @@ function renderPng(browser, html, outPng, width, height) {
   }
 }
 
-function buildColorSystemBody(theme) {
-  const sep = `  \x1b[2m·\x1b[0m  `;
+function buildColorSystemBody(theme, mode) {
+  const isLight = mode === "light";
+  const p = isLight
+    ? {
+        title: "\x1b[1;38;2;17;22;29m",
+        label: "\x1b[1;38;2;36;43;52m",
+        prose: "\x1b[38;2;45;53;63m",
+        operand: "\x1b[38;2;70;80;93m",
+        secondary: "\x1b[38;2;95;107;122m",
+        muted: "\x1b[38;2;115;127;142m",
+        cmd: "\x1b[1;38;2;45;117;82m",
+        flag: "\x1b[38;2;38;108;115m",
+        link: "\x1b[4;38;2;46;98;126m",
+        ok: "\x1b[38;2;52;118;72m",
+        err: "\x1b[38;2;158;66;64m",
+      }
+    : {
+        title: "\x1b[1;38;2;242;245;248m",
+        label: "\x1b[1;38;2;214;221;229m",
+        prose: "\x1b[38;2;207;214;222m",
+        operand: "\x1b[38;2;174;184;197m",
+        secondary: "\x1b[38;2;140;151;167m",
+        muted: "\x1b[38;2;109;121;138m",
+        cmd: "\x1b[1;38;2;130;191;158m",
+        flag: "\x1b[38;2;112;174;178m",
+        link: "\x1b[4;38;2;118;166;189m",
+        ok: "\x1b[38;2;126;184;142m",
+        err: "\x1b[38;2;196;126;124m",
+      };
+  const r = "\x1b[0m";
+  const sep = `  ${p.muted}·${r}  `;
   const rows = [
-    ["Title / App name", "1", "Bold Neutral", `\x1b[1mProHelp\x1b[0m \x1b[2m(prohelp 0.8.0)\x1b[0m`, "Pure contrast; never collides with commands"],
-    ["Start marker", "2 / 36 / 1;36", "Stepped Cyan", `\x1b[2m▫\x1b[0m\x1b[36m▪\x1b[0m\x1b[1;36m▸\x1b[0m \x1b[36m━━\x1b[0m\x1b[2m─────────┄\x1b[0m`, "Line 1 anchor separating TTY outputs in scrollback"],
-    ["Section heading", "1", "Bold Neutral", `\x1b[1mCommands:\x1b[0m${sep}\x1b[1mLinks:\x1b[0m${sep}\x1b[1mUsage:\x1b[0m`, "Own line + colon on Dark & Light themes"],
-    ["Paragraph / prose", "(none)", "Default Ink", "Schema-driven progressive help for CLI apps.", "Full-contrast reading & metadata values"],
-    ["Secondary / key", "2", "Faint Neutral", `\x1b[2mVersion\x1b[0m${sep}\x1b[2mCreate a starter help.kdl schema\x1b[0m`, "One luminance step down from prose"],
-    ["Command / verb", "1;36", "Bold Cyan", `\x1b[1;36mprohelp help\x1b[0m${sep}\x1b[1;36mhelp tar extract\x1b[0m`, "Unified accent for anything you type"],
-    ["Flag / option", "36", "Cyan", `\x1b[36m--strict\x1b[0m${sep}\x1b[36m--name\x1b[0m${sep}\x1b[36m-h\x1b[0m`, "Same cyan hue family, lighter weight"],
-    ["Argument / operand", "(none)", "Default Ink", `<command>${sep}[path]${sep}[args...]`, "Values you substitute (uncolored)"],
-    ["Link / URL", "4;36", "Underline Cyan", "\x1b[4;36mhttps://prohelp.freecli.org\x1b[0m", "Distinguishable & clickable in prose"],
-    ["Composed syntax", "mix", "3-Tier Spec", "\x1b[1;36mprohelp init\x1b[0m [path] \x1b[36m--name\x1b[0m NAME", "Command, argument, and flag together"],
-    ["Status glyph only", "32 / 31", "Green / Red", "\x1b[32m✓\x1b[0m installed    \x1b[31m✗\x1b[0m not installed", "Strictly on the single ✓ / ✗ glyph"],
+    ["L1 · Title / App name", isLight ? "#11161D" : "#F2F5F8", "Peak Bold", `${p.title}ProHelp${r} ${p.muted}0.8.0${r}`, "Highest priority anchor on the screen"],
+    ["L2 · Section heading", isLight ? "#242B34" : "#D6DDE5", "Primary Bold", `${p.label}Commands:${r}${sep}${p.label}Links:${r}${sep}${p.label}Usage:${r}`, "Own line + colon; structural divider"],
+    ["L2 · Prose & values", isLight ? "#2D353F" : "#CFD6DE", "Primary Ink", `${p.prose}Schema-driven progressive help for CLI apps.${r}`, "Intro copy, tagline, and About values"],
+    ["L3 · Operands & cues", isLight ? "#46505D" : "#AEB8C5", "Cool Silver", `${p.operand}<command>${r}${sep}${p.operand}[path]${r}${sep}${p.operand}NAME${r}`, "Substituted args & primary help cues"],
+    ["L4 · Secondary prose", isLight ? "#5F6B7A" : "#8C97A7", "Mid Slate Grey", `${p.secondary}Create a starter help.kdl schema${r}`, "Row descriptions & conformance text"],
+    ["L5 · Quiet chrome", isLight ? "#737F8E" : "#6D798A", "Quiet Grey", `${p.muted}Version · (0.8.0) · — · \` · Page 1/2${r}`, "Metadata keys, version, dashes & backticks"],
+    ["Command / verb", isLight ? "#2D7552" : "#82BF9E", "Muted Sage Bold", `${p.cmd}prohelp help${r}${sep}${p.cmd}help tar extract${r}`, "Primary interactive action (analogous green)"],
+    ["Flag / option", isLight ? "#266C73" : "#70AEB2", "Muted Teal", `${p.flag}--strict${r}${sep}${p.flag}--name${r}${sep}${p.flag}-h${r}`, "Related modifier (green-blue neighbor)"],
+    ["Link / URL", isLight ? "#2E627E" : "#76A6BD", "Slate-Teal Underline", `${p.link}https://prohelp.freecli.org${r}`, "External target (cool teal-blue neighbor)"],
+    ["Start marker", "L5 / Teal / Sage", "Stepped Marker", `${p.muted}▫${r}${p.flag}▪${r}${p.cmd}▸${r} ${p.flag}━━${r}${p.muted}─────────┄${r}`, "Line 1 anchor separating TTY outputs"],
+    ["Composed syntax", "3-class", "Sage + Silver + Teal", `${p.cmd}prohelp init${r} ${p.operand}[path]${r} ${p.flag}--name${r} ${p.operand}NAME${r}`, "Command, operand, and flag read as a family"],
+    ["Status glyph only", isLight ? "#347648 / #9E4240" : "#7EB88E / #C47E7C", "Moss / Terracotta", `${p.ok}✓${r} ${p.muted}installed${r}    ${p.err}✗${r} ${p.operand}not installed${r}`, "Color strictly on the single ✓ / ✗ glyph"],
   ];
   const trs = rows
     .map(
       ([role, sgr, look, sample, note]) => `
       <tr>
-        <td style="font-weight:600">${escapeHtml(role)}</td>
-        <td class="mono" style="color:${theme.subtext}">${escapeHtml(sgr)}</td>
-        <td style="color:${theme.label}">${escapeHtml(look)}</td>
+        <td style="font-weight:600;white-space:nowrap">${escapeHtml(role)}</td>
+        <td class="mono" style="color:${theme.subtext};white-space:nowrap;font-size:12px">${escapeHtml(sgr)}</td>
+        <td style="color:${theme.label};white-space:nowrap">${escapeHtml(look)}</td>
         <td class="mono" style="white-space:nowrap">${ansiToHtml(sample)}</td>
         <td style="color:${theme.dim};font-size:12px">${escapeHtml(note)}</td>
       </tr>`
@@ -430,11 +468,12 @@ function buildColorSystemBody(theme) {
     .join("");
 
   const freeHues = [
-    ["Green", theme.c32, "prose & ok"],
-    ["Yellow", theme.c33, "warnings"],
-    ["Red", theme.c31, "prose & err"],
-    ["Blue", theme.c34, "info & paths"],
-    ["Magenta", theme.c35, "types & regex"],
+    ["Yellow / Amber", theme.c33, "warnings"],
+    ["Orange", isLight ? "#b85d19" : "#d98c4a", "cautions"],
+    ["Red prose", theme.c31, "errors / diffs"],
+    ["Purple / Magenta", theme.c35, "types / regex"],
+    ["Vivid Blue", theme.c34, "info / paths"],
+    ["Vivid Green prose", theme.c32, "pass / ok"],
   ];
   const pills = freeHues
     .map(
@@ -447,12 +486,12 @@ function buildColorSystemBody(theme) {
     <div class="stack">
       <section class="term">
         <div class="term-bar">
-          <div class="left">ProHelp Color Roles — Neutral Structure + Cyan Actions</div>
-          <span class="cmd">16-color ANSI palette · theme-adaptive · NO_COLOR safe</span>
+          <div class="left">ProHelp Color Roles — 5-Tier Neutral Ladder + Low-Saturation Green / Teal / Slate-Teal</div>
+          <span class="cmd">TrueColor adaptive · ANSI-16 fallback (PROHELP_COLOR_MODE=16) · NO_COLOR safe</span>
         </div>
         <table class="swatches">
           <thead>
-            <tr><th>Role</th><th>SGR</th><th>Look</th><th>Sample</th><th>Meaning</th></tr>
+            <tr><th>Role</th><th>Token</th><th>Look</th><th>Sample</th><th>Meaning</th></tr>
           </thead>
           <tbody>${trs}</tbody>
         </table>
@@ -460,7 +499,7 @@ function buildColorSystemBody(theme) {
       <section class="term">
         <div class="term-bar">
           <div class="left">Hues Left Free for Individual Apps</div>
-          <span class="cmd">Yellow / Blue / Magenta untouched; Green &amp; Red prose free (✓/✗ glyph only)</span>
+          <span class="cmd">Low-saturation sage/teal/slate-teal stays quiet so app domain hues pop</span>
         </div>
         <div class="free-strip" style="flex-wrap:nowrap;justify-content:space-between">${pills}</div>
       </section>
@@ -474,14 +513,6 @@ function main() {
   const browser = findBrowser();
 
   const colsEnv = { COLUMNS: args.cols };
-  const afterWelcomeInstalled = runCapture(args.exe, [], { ...colsEnv, PROHELP_SIMULATE_HELP_APP: "1" });
-  const afterWelcomeMissing = runCapture(args.exe, [], { ...colsEnv, PROHELP_SIMULATE_HELP_APP: "0" });
-  const afterTarInstalled = runCapture(args.exe, ["examples/tar.kdl"], { ...colsEnv, PROHELP_SIMULATE_HELP_APP: "1" });
-  const afterTarMissing = runCapture(args.exe, ["examples/tar.kdl"], { ...colsEnv, PROHELP_SIMULATE_HELP_APP: "0" });
-  const afterHelp = runCapture(args.exe, ["-h"], { ...colsEnv, PROHELP_SIMULATE_HELP_APP: "1" });
-  const afterTopics = runCapture(args.exe, ["help", "topics"], { ...colsEnv, PROHELP_SIMULATE_HELP_APP: "1" });
-  const afterInfo = runCapture(args.exe, ["help", "info"], { ...colsEnv, PROHELP_SIMULATE_HELP_APP: "1" });
-
   const beforeBare = readOptional(path.join(args.beforeDir, "prohelp-bare.ansi"));
   const beforeHelp = readOptional(path.join(args.beforeDir, "prohelp-help.ansi"));
   const legacyBoxed = readOptional(path.join(args.beforeDir, "legacy-boxed.ansi"));
@@ -489,11 +520,20 @@ function main() {
   for (const mode of ["dark", "light"]) {
     const t = THEMES[mode];
     const modeLabel = mode === "dark" ? "Dark Theme (Windows Terminal)" : "Light Theme (One Half Light)";
+    const envMode = { ...colsEnv, PROHELP_THEME: mode };
+
+    const afterWelcomeInstalled = runCapture(args.exe, [], { ...envMode, PROHELP_SIMULATE_HELP_APP: "1" });
+    const afterWelcomeMissing = runCapture(args.exe, [], { ...envMode, PROHELP_SIMULATE_HELP_APP: "0" });
+    const afterTarInstalled = runCapture(args.exe, ["examples/tar.kdl"], { ...envMode, PROHELP_SIMULATE_HELP_APP: "1" });
+    const afterTarMissing = runCapture(args.exe, ["examples/tar.kdl"], { ...envMode, PROHELP_SIMULATE_HELP_APP: "0" });
+    const afterHelp = runCapture(args.exe, ["-h"], { ...envMode, PROHELP_SIMULATE_HELP_APP: "1" });
+    const afterTopics = runCapture(args.exe, ["help", "topics"], { ...envMode, PROHELP_SIMULATE_HELP_APP: "1" });
+    const afterInfo = runCapture(args.exe, ["help", "info"], { ...envMode, PROHELP_SIMULATE_HELP_APP: "1" });
 
     // 1. Welcome screen (both `help` installed & NOT installed states)
     const welcomeHtml = wrapPage(
       "ProHelp — Redesigned Blank-Run Welcome Screen",
-      `Intro + links + -h + global help <cmd> <topic> · No usage dump · ${modeLabel}`,
+      `5-tier neutral ladder · Muted Sage Green / Teal / Slate-Teal · ${modeLabel}`,
       `<div class="grid-2">
         ${termCard("prohelp (help installed)", "prohelp", afterWelcomeInstalled, t, "New", true)}
         ${termCard("prohelp (help NOT installed)", "prohelp", afterWelcomeMissing, t, "New", true)}
@@ -507,7 +547,7 @@ function main() {
     // 2. Usage (-h), topics, and info pages
     const usageHtml = wrapPage(
       "ProHelp — Usage, Topics, and Info",
-      `Minimalist unboxed layout · Neutral structure + Cyan actions · ${modeLabel}`,
+      `Minimalist unboxed layout · Low-sat Sage / Teal / Slate-Teal · ${modeLabel}`,
       `<div class="stack">
         ${termCard("Usage landing page", "prohelp -h", afterHelp, t, "New", true)}
         <div class="grid-2">
@@ -522,11 +562,11 @@ function main() {
     // 3. Color meaning system legend
     const colorHtml = wrapPage(
       "ProHelp — Color Meaning System",
-      `Neutral structure + Cyan actions · Yellow/Blue/Magenta & Green/Red prose free for apps · ${modeLabel}`,
-      buildColorSystemBody(t),
+      `5-tier white/grey ladder + low-sat Green / Teal / Slate-Teal · ${modeLabel}`,
+      buildColorSystemBody(t, mode),
       t
     );
-    renderPng(browser, colorHtml, path.join(args.outDir, `prohelp-color-system-${mode}.png`), 1280, 745);
+    renderPng(browser, colorHtml, path.join(args.outDir, `prohelp-color-system-${mode}.png`), 1380, 835);
 
     // 4. Before vs After comparison (when baseline captures are supplied)
     if (beforeBare && beforeHelp) {

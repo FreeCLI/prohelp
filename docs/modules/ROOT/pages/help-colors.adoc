@@ -1,10 +1,10 @@
 = Help colors: a design language
-:description: Rules for color and weight in prohelp help output: Neutral ink for structure, Cyan for interactive actions, and single-glyph status marks so apps keep the rest of the palette free.
+:description: Rules for color and weight in prohelp help output: a 5-tier white/grey neutral priority ladder with low-saturation analogous Sage Green, Teal, and Slate-Teal action colors.
 :page-status: active
 
 Status: *updated on `main` (post-0.8.0 redesign)*. Companion to xref:help-blocks.adoc[Help blocks].
 
-ProHelp uses a **Neutral Structure + Cyan Actions** color meaning system. A program never picks colors for help chrome; ProHelp applies the semantic roles consistently so every tool looks cohesive while **leaving Yellow, Blue, Magenta, and Green/Red prose free for individual apps' own domain outputs**.
+ProHelp uses a **5-Tier Neutral Priority Ladder + Low-Saturation Analogous Actions** color meaning system. Structure steps cleanly through five shades of white and grey so readers immediately see what matters most, while related interactive classes use neighboring low-saturation hues (**Muted Sage Green** commands → **Muted Teal** flags → **Muted Slate-Teal** links) that feel related yet distinct without glaring over app output.
 
 image::prohelp-color-system-dark.png["ProHelp Color Meaning System roles and app-reserved hues (dark theme)"]
 
@@ -12,68 +12,92 @@ image::prohelp-color-system-light.png["ProHelp Color Meaning System roles and ap
 
 == Rules
 
-. *One role, one look.* Each kind of text has one semantic weight and color.
+. *One role, one look.* Each kind of text has one semantic weight, neutral tier, or analogous accent.
 . *Color is decoration, never the only signal.* Every role is also distinguished by position, punctuation, or indentation: section labels sit alone on a line with a trailing colon, flags start with `-`, URLs are underlined, and `✓`/`✗` fall back to `yes:`/`no:`. With `NO_COLOR`, `TERM=dumb`, or piped output, the page reads identically.
-. *The terminal's own 16-color palette only.* Roles use standard ANSI attributes (no 256-color/RGB values, no backgrounds, no italics, no blink) so both Light and Dark user themes stay high-contrast and legible.
-. *Neutral structure vs Cyan actions.* Structural hierarchy (title, section headings, prose, keys, descriptions) uses neutral ink weights (`1`, normal, `2`). Interactive tokens you type or click (commands, flags, links) use a single chromatic family (Cyan).
-. *Single-glyph status marks only.* `✓` (green, `32`) and `✗` (red, `31`) color only the one glyph — never full lines of prose — keeping green and red available for app output.
+. *5-tier neutral priority layering.* Title (`L1`) anchors the screen, headings and body prose (`L2`) carry reading content, operands and primary cues (`L3`) bridge syntax and guidance, row descriptions and conformance notes (`L4`) step back, and metadata keys, version suffixes, dashes, backticks, and footer chrome (`L5`) sit quietly in the background.
+. *Low-saturation analogous action family.* Commands (muted sage green), flags (muted teal), and links (muted slate-teal) sit next to each other on the color wheel so related clickable/typeable tokens read as a cohesive family without overpowering terminal content.
+. *Single-glyph status marks only.* `✓` (muted moss green) and `✗` (muted terracotta rose) color only the one glyph — never full lines of prose.
+. *Adaptive TrueColor + ANSI-16 fallback.* ProHelp emits 24-bit RGB palettes tuned for Dark and Light themes (`PROHELP_THEME=dark|light`, or auto-detected via `COLORFGBG`) on TrueColor terminals (including Windows Terminal, VS Code, WezTerm, Kitty, Ghostty, iTerm2, Alacritty, and ConHost VT). Set `PROHELP_COLOR_MODE=16` to force the 16-color ANSI fallback (`1;32` green commands, `36` cyan/teal flags, `4;36` underlined cyan/teal links).
 . *Precedence.* `NO_COLOR` (off) > `FORCE_COLOR` / `CLICOLOR_FORCE` (on) > `TERM=dumb` (off) > TTY detection.
 
 == Roles
 
-[cols="2,3,2,1",options="header"]
+[cols="2,3,2,2,2",options="header"]
 |===
-|Role |Example |Look |SGR
+|Role |Example |Look |Dark RGB |Light RGB
 
-|Start marker
-|`▫▪▸ ━━─────────┄` (ASCII: `.:> ==----------`)
-|stepped faint neutral / cyan / bold cyan (TTY line 1 only)
-|`2` / `36` / `1;36`
+|L1 · Title / App name
+|`ProHelp` in `ProHelp 0.8.0`
+|peak neutral bold
+|`#F2F5F8`
+|`#11161D`
 
-|Title / App name
-|`ProHelp` in `ProHelp (prohelp 0.8.0)`
-|bold neutral (pure contrast; never collides with commands)
-|`1`
+|L2 · Section heading
+|`Links:`, `Usage:`, `Commands:`, `About:`
+|primary neutral bold
+|`#D6DDE5`
+|`#242B34`
 
-|Section heading
-|`Links:`, `Usage:`, `Commands:`, `Topics:`, `About:`
-|bold neutral (own line + trailing colon)
-|`1`
+|L2 · Prose & values
+|Intro description, tagline, `About:` values
+|primary neutral
+|`#CFD6DE`
+|`#2D353F`
 
-|Paragraph / prose / values
-|Intro description, `About:` values, `<command>` args
-|default ink (full contrast)
-|none
+|L3 · Operands & primary cues
+|`<command>`, `[path]`, `NAME`, local `-h` cue, missing-`help` body
+|cool silver / charcoal
+|`#AEB8C5`
+|`#46505D`
 
-|Secondary / key / version
-|`(prohelp 0.8.0)`, `Version`, command descriptions
-|faint neutral (one luminance step down)
-|`2`
+|L4 · Secondary prose
+|Row descriptions, global `help` cue, conformance text
+|mid slate grey
+|`#8C97A7`
+|`#5F6B7A`
 
-|Command / verb / inline command
-|`prohelp help`, `help tar extract`, `` `prohelp -h` ``
-|bold cyan
-|`1;36`
+|L5 · Quiet chrome
+|Metadata keys, version suffixes, dashes, backticks, `Page 1/N`, installed footer
+|quiet grey
+|`#6D798A`
+|`#737F8E`
+
+|Command / verb
+|`prohelp help`, `help tar extract`, inline commands
+|muted sage green bold
+|`#82BF9E`
+|`#2D7552`
 
 |Flag / option
-|`--strict`, `--name`, `-h` (in command specs)
-|cyan (same hue family, lighter weight)
-|`36`
+|`--strict`, `--name`, `-h` (in specs & backticks)
+|muted teal
+|`#70AEB2`
+|`#266C73`
 
 |Link / URL
 |`https://prohelp.freecli.org` (excluding trailing punctuation)
-|underline cyan
-|`4;36`
+|muted slate-teal underline
+|`#76A6BD`
+|`#2E627E`
+
+|Start marker
+|`▫▪▸ ━━─────────┄` (ASCII: `.:> ==----------`)
+|stepped L5 / teal / sage (TTY line 1 only)
+|`#6D798A` / `#70AEB2` / `#82BF9E`
+|`#737F8E` / `#266C73` / `#2D7552`
 
 |Status glyph only
 |`✓` and `✗` (ASCII: `yes:` / `no:`)
-|green / red on the single glyph only
-|`32` / `31`
+|muted moss / terracotta on the single glyph only
+|`#7EB88E` / `#C47E7C`
+|`#347648` / `#9E4240`
 |===
 
 == Hues left free for apps
 
-* **Yellow (`33`)** — warnings, cautions, pending states (untouched by ProHelp)
-* **Blue (`34`)** — info badges, tags, paths, branches (untouched by ProHelp — no blue globe emoji in `help info`)
-* **Magenta (`35`)** — highlights, types, symbols, regex (untouched by ProHelp)
-* **Green (`32`) & Red (`31`) prose** — success/error text, diffs, pass/fail lines (ProHelp uses only the single `✓`/`✗` glyph)
+* **Yellow / Amber (`33`)** — warnings, cautions, pending states
+* **Orange** — secondary alerts, thresholds
+* **Red (`31`) prose** — error text, diffs, fail lines (ProHelp uses only the muted single `✗` glyph)
+* **Purple / Magenta (`35`)** — highlights, types, symbols, regex
+* **Vivid Blue (`34`)** — info badges, tags, paths, branches
+* **Vivid Green (`32`) prose** — success text, diffs, pass lines (ProHelp uses only the muted single `✓` glyph)

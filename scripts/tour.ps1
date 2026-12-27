@@ -29,6 +29,7 @@ function Header([string]$Title, [string]$Sub = "") {
 }
 
 $env:TERM = "xterm-256color"
+$env:COLORTERM = "truecolor"
 $env:FORCE_COLOR = "1"
 $env:PROHELP_FORCE_TTY = "1"
 $env:PROHELP_UNICODE = "1"
@@ -70,9 +71,10 @@ Header "7. Redesigned Topics Directory" "prohelp help topics"
 Header "8. Redesigned Info Page" "prohelp help info"
 & $Exe help info
 
-Header "9. Color Meaning System & App-Reserved Hues" "Neutral structure + Cyan actions leaves Yellow/Blue/Magenta & Green/Red prose free for apps"
-Write-Host ("  $ESC[1mTitle / Section:$ESC[0m   $ESC[1;36mCommand$ESC[0m   $ESC[36m--flag$ESC[0m   <arg>   Prose   $ESC[2mSecondary$ESC[0m   $ESC[4;36mhttps://link$ESC[0m   $ESC[32m✓$ESC[0m $ESC[31m✗$ESC[0m")
-Write-Host ("  Free for apps:  $ESC[32mGreen$ESC[0m (prose/ok)  $ESC[33mYellow$ESC[0m (warn)  $ESC[31mRed$ESC[0m (prose/err)  $ESC[34mBlue$ESC[0m (info)  $ESC[35mMagenta$ESC[0m (highlight)")
+Header "9. Color Meaning System & App-Reserved Hues" "5-tier neutral ladder + low-sat Sage Green / Teal / Slate-Teal leaves vivid app hues free"
+Write-Host ("  $ESC[1;38;2;242;245;248mL1 Title$ESC[0m  $ESC[1;38;2;214;221;229mL2 Heading:$ESC[0m  $ESC[38;2;207;214;222mL2 Prose$ESC[0m  $ESC[38;2;174;184;197mL3 <arg>$ESC[0m  $ESC[38;2;140;151;167mL4 Description$ESC[0m  $ESC[38;2;109;121;138mL5 Metadata$ESC[0m")
+Write-Host ("  Actions:  $ESC[1;38;2;130;191;158mCommand (Sage)$ESC[0m   $ESC[38;2;112;174;178m--flag (Teal)$ESC[0m   $ESC[4;38;2;118;166;189mhttps://link (Slate-Teal)$ESC[0m   $ESC[38;2;126;184;142m✓$ESC[0m $ESC[38;2;196;126;124m✗$ESC[0m")
+Write-Host ("  Free for apps:  $ESC[33mYellow/Amber$ESC[0m  $ESC[38;2;217;140;74mOrange$ESC[0m  $ESC[31mRed prose$ESC[0m  $ESC[35mPurple/Magenta$ESC[0m  $ESC[34mVivid Blue$ESC[0m  $ESC[32mVivid Green prose$ESC[0m")
 Write-Host ""
 Remove-Item Env:PROHELP_SIMULATE_HELP_APP -ErrorAction SilentlyContinue
 Remove-Item Env:PROHELP_FORCE_TTY -ErrorAction SilentlyContinue
