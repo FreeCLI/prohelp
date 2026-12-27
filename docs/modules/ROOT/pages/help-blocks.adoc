@@ -17,7 +17,8 @@ Revision 2 (00:42 the same day) stopped the interactive view from being a pager 
 
 == Decisions
 
-. *The landing page is the usage topic.* `<cmd> help` (and `<cmd>` alone, <<bare>>) prints, in this order: identity, the topics pointer, usage, every command section, the footer.
+. *The landing page is the usage topic.* `<cmd> help` (and `<cmd>` alone, <<bare>>) prints, in this order: start marker (TTY only), identity, the topics pointer, usage, every command section, the footer.
+. *Start marker on TTY output.* Every TTY screen opens with a 1-line stepped cyan/neutral marker (`▫▪▸ ━━─────────┄`; ASCII fallback `.:> ==----------` via `PROHELP_ASCII=1`) as line 1 so outputs stand out in long scrollback in traditional shells. Piped and redirected output omits it.
 . *The command list is static.* Every section and every command prints, in the same order (`depends-on`), at every terminal size. Nothing folds and nothing is culled.
 . *Topics are documents.* A topic is an in-depth page, the depth of a man page, that a reader finds through `<cmd> help topics` and opens with `<cmd> help <topic>`. Topics never print on the landing page. Examples are a topic, listed last.
 . *Sections are labels inside a topic.* "Core PATH commands" is a section of the usage topic, not a topic. Section labels are grey.

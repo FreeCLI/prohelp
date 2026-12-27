@@ -25,6 +25,11 @@ image::prohelp-color-system-light.png["ProHelp Color Meaning System roles and ap
 |===
 |Role |Example |Look |SGR
 
+|Start marker
+|`▫▪▸ ━━─────────┄` (ASCII: `.:> ==----------`)
+|stepped faint neutral / cyan / bold cyan (TTY line 1 only)
+|`2` / `36` / `1;36`
+
 |Title / App name
 |`ProHelp` in `ProHelp (prohelp 0.8.0)`
 |bold neutral (pure contrast; never collides with commands)

@@ -350,7 +350,7 @@ function termCard(title, cmd, ansiBody, theme, badge = "", isNew = false) {
         </div>
         <span class="cmd">${escapeHtml(cmd)}</span>
       </div>
-      <pre class="tty"><span class="prompt">$ ${escapeHtml(cmd)}</span>\n\n${ansiToHtml(ansiBody)}</pre>
+      <pre class="tty"><span class="prompt">$ ${escapeHtml(cmd)}</span>\n${ansiToHtml(ansiBody)}</pre>
     </section>
   `;
 }
@@ -405,6 +405,7 @@ function buildColorSystemBody(theme) {
   const sep = `  \x1b[2m·\x1b[0m  `;
   const rows = [
     ["Title / App name", "1", "Bold Neutral", `\x1b[1mProHelp\x1b[0m \x1b[2m(prohelp 0.8.0)\x1b[0m`, "Pure contrast; never collides with commands"],
+    ["Start marker", "2 / 36 / 1;36", "Stepped Cyan", `\x1b[2m▫\x1b[0m\x1b[36m▪\x1b[0m\x1b[1;36m▸\x1b[0m \x1b[36m━━\x1b[0m\x1b[2m─────────┄\x1b[0m`, "Line 1 anchor separating TTY outputs in scrollback"],
     ["Section heading", "1", "Bold Neutral", `\x1b[1mCommands:\x1b[0m${sep}\x1b[1mLinks:\x1b[0m${sep}\x1b[1mUsage:\x1b[0m`, "Own line + colon on Dark & Light themes"],
     ["Paragraph / prose", "(none)", "Default Ink", "Schema-driven progressive help for CLI apps.", "Full-contrast reading & metadata values"],
     ["Secondary / key", "2", "Faint Neutral", `\x1b[2mVersion\x1b[0m${sep}\x1b[2mCreate a starter help.kdl schema\x1b[0m`, "One luminance step down from prose"],
@@ -525,7 +526,7 @@ function main() {
       buildColorSystemBody(t),
       t
     );
-    renderPng(browser, colorHtml, path.join(args.outDir, `prohelp-color-system-${mode}.png`), 1280, 695);
+    renderPng(browser, colorHtml, path.join(args.outDir, `prohelp-color-system-${mode}.png`), 1280, 745);
 
     // 4. Before vs After comparison (when baseline captures are supplied)
     if (beforeBare && beforeHelp) {

@@ -316,6 +316,29 @@ private string styleLink(string text, bool color) {
     return styleWrap(sgrLink, text, color);
 }
 
+/// Signature 1-line start marker emitted as line 1 on TTY output so ProHelp
+/// screens stand out in long scrollback in traditional shells.
+string renderStartMarker(bool unicode, bool color) {
+    if (unicode) {
+        if (!color)
+            return "\u25AB\u25AA\u25B8 \u2501\u2501\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2504";
+        return sgrDim ~ "\u25AB" ~ sgrReset
+            ~ sgrFlag ~ "\u25AA" ~ sgrReset
+            ~ sgrCommand ~ "\u25B8" ~ sgrReset
+            ~ " "
+            ~ sgrFlag ~ "\u2501\u2501" ~ sgrReset
+            ~ sgrDim ~ "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2504" ~ sgrReset;
+    }
+    if (!color)
+        return ".:> ==----------";
+    return sgrDim ~ "." ~ sgrReset
+        ~ sgrFlag ~ ":" ~ sgrReset
+        ~ sgrCommand ~ ">" ~ sgrReset
+        ~ " "
+        ~ sgrFlag ~ "==" ~ sgrReset
+        ~ sgrDim ~ "----------" ~ sgrReset;
+}
+
 /// Style prose with backticked commands in bold cyan (`sgrCommand`), keeping
 /// the backticks in the text. Set `faintBase = true` for secondary/footer lines
 /// and `false` for primary guidance/body prose.
@@ -855,6 +878,9 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
 
     auto lines = appender!(string[])();
 
+    if (effTTY)
+        lines.put(renderStartMarker(unicode, color));
+
     // Header: bold neutral title + faint (cmd version) + normal summary.
     string titlePart = cmdDisplay;
     string metaSuffix = "";
@@ -928,7 +954,7 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
 
 /// Landing page (`<cmd> help`, `<cmd> --help`, `<cmd> -h`, `<cmd> help <n>`).
 string renderLanding(const Command cmd, string invokedAs, string localeCode,
-        int width, int height, bool isTTY, bool color, int page = 1) {
+        int width, int height, bool isTTY, bool color, int page = 1, bool emitStartMarker = true) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
     int textW = min(max(width, 20), 100);
@@ -946,6 +972,8 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
         head = wrapPlain(truncatePlain(plainId, maxTwo, ellChar(unicode)), textW);
     }
     styleIdentityLines(head, cmdDisplay, verPart, color);
+    if (effTTY && emitStartMarker)
+        head = [renderStartMarker(unicode, color)] ~ head;
 
     string ptrPlain = "For all help topics, type `" ~ cmdDisplay ~ " help topics`. Usage topic is printed below.";
     foreach (ln; wrapKeepingCommands(ptrPlain, textW))
@@ -1030,10 +1058,11 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
 
     string[][] pages;
     string[] cur = head ~ secBlocks[0].lines;
+    int minContLen = (effTTY && emitStartMarker) ? 3 : 2;
     foreach (b; secBlocks[1 .. $]) {
-        if (cast(int) cur.length + cast(int) b.lines.length - 1 > room && (pages.length == 0 || cur.length > 2)) {
+        if (cast(int) cur.length + cast(int) b.lines.length - 1 > room && (pages.length == 0 || cur.length > minContLen)) {
             pages ~= cur;
-            cur = ["", ""] ~ b.lines;
+            cur = ((effTTY && emitStartMarker) ? ["", "", ""] : ["", ""]) ~ b.lines;
         } else {
             cur ~= b.lines;
         }
@@ -1046,8 +1075,14 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
             string[] ch = [cmdDisplay ~ verPart
                 ~ " " ~ dash ~ " help, page " ~ (idx + 1).to!string ~ "/" ~ total.to!string];
             styleIdentityLines(ch, cmdDisplay, verPart, color);
-            p[0] = ch[0];
-            p[1] = "";
+            if (effTTY && emitStartMarker) {
+                p[0] = renderStartMarker(unicode, color);
+                p[1] = ch[0];
+                p[2] = "";
+            } else {
+                p[0] = ch[0];
+                p[1] = "";
+            }
         }
     }
 
@@ -1100,6 +1135,8 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
     int col = computeColumnWidth(rows, textW);
 
     auto lines = appender!(string[])();
+    if (effTTY)
+        lines.put(renderStartMarker(unicode, color));
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
     string[] headArr = [cmdDisplay ~ verPart ~ " " ~ dash ~ " help topics"];
     styleIdentityLines(headArr, cmdDisplay, verPart, color);
@@ -1122,7 +1159,7 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
 
 /// `<cmd> help info`: conformance, ProHelp status, and project metadata.
 string renderInfo(const Command cmd, string invokedAs, string localeCode,
-        int width, bool isTTY, bool color, bool conformsSet, bool conforms) {
+        int width, bool isTTY, bool color, bool conformsSet, bool conforms, bool emitStartMarker = true) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
     int textW = min(max(width, 20), 100);
@@ -1142,6 +1179,8 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
     }
 
     auto lines = appender!(string[])();
+    if (effTTY && emitStartMarker)
+        lines.put(renderStartMarker(unicode, color));
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
     string[] headArr = [cmdDisplay ~ verPart ~ " " ~ dash ~ " info"];
     styleIdentityLines(headArr, cmdDisplay, verPart, color);
@@ -1208,7 +1247,7 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
 /// Render a single topic or subcommand page (`<cmd> help <topic>`, `<cmd> <subcmd> --help`).
 string renderTopicPage(const Command cmd, const Section sec, string[] path,
         string invokedAs, string localeCode, int width, int height,
-        bool isTTY, bool color, int page = 1) {
+        bool isTTY, bool color, int page = 1, bool emitStartMarker = true) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
     int textW = min(max(width, 20), 100);
@@ -1217,6 +1256,8 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
     string pathLabel = path.length ? path.join(" ") : sec.name;
 
     string[] head;
+    if (effTTY && emitStartMarker)
+        head ~= renderStartMarker(unicode, color);
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
     string[] titleArr = [cmdDisplay ~ verPart ~ " " ~ dash ~ " " ~ pathLabel];
     styleIdentityLines(titleArr, cmdDisplay, verPart, color);
@@ -1358,10 +1399,11 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
 
     string[][] pages;
     string[] cur = head ~ blocks[0].lines;
+    int minContLen = (effTTY && emitStartMarker) ? 3 : 2;
     foreach (b; blocks[1 .. $]) {
-        if (cast(int) cur.length + cast(int) b.lines.length - 1 > room && (pages.length == 0 || cur.length > 2)) {
+        if (cast(int) cur.length + cast(int) b.lines.length - 1 > room && (pages.length == 0 || cur.length > minContLen)) {
             pages ~= cur;
-            cur = ["", ""] ~ b.lines;
+            cur = ((effTTY && emitStartMarker) ? ["", "", ""] : ["", ""]) ~ b.lines;
         } else {
             cur ~= b.lines;
         }
@@ -1374,8 +1416,14 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
             string[] ch = [cmdDisplay ~ verPart
                 ~ " " ~ dash ~ " " ~ pathLabel ~ ", page " ~ (idx + 1).to!string ~ "/" ~ total.to!string];
             styleIdentityLines(ch, cmdDisplay, verPart, color);
-            p[0] = ch[0];
-            p[1] = "";
+            if (effTTY && emitStartMarker) {
+                p[0] = renderStartMarker(unicode, color);
+                p[1] = ch[0];
+                p[2] = "";
+            } else {
+                p[0] = ch[0];
+                p[1] = "";
+            }
         }
     }
 
@@ -1392,7 +1440,9 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
 string renderAll(const Command cmd, string invokedAs, string localeCode,
         int width, bool isTTY, bool color, bool conformsSet, bool conforms) {
     auto sb = appender!string();
-    sb.put(renderLanding(cmd, invokedAs, localeCode, width, 100_000, false, color, 1));
+    if (showTtyPrompts(isTTY))
+        sb.put(renderStartMarker(useUnicodeForHelp(true), color) ~ "\n");
+    sb.put(renderLanding(cmd, invokedAs, localeCode, width, 100_000, false, color, 1, false));
 
     const(Section)[] ordered;
     const(Section)[] examplesSecs;
@@ -1403,14 +1453,14 @@ string renderAll(const Command cmd, string invokedAs, string localeCode,
     }
     void emitTopic(const Section s, string[] path) {
         sb.put("\n");
-        sb.put(renderTopicPage(cmd, s, path, invokedAs, localeCode, width, 100_000, false, color, 1));
+        sb.put(renderTopicPage(cmd, s, path, invokedAs, localeCode, width, 100_000, false, color, 1, false));
         foreach (sub; s.subsections)
             emitTopic(sub, path ~ sub.name);
     }
     foreach (s; ordered)
         emitTopic(s, [s.name]);
     sb.put("\n");
-    sb.put(renderInfo(cmd, invokedAs, localeCode, width, false, color, conformsSet, conforms));
+    sb.put(renderInfo(cmd, invokedAs, localeCode, width, false, color, conformsSet, conforms, false));
     foreach (exSec; examplesSecs)
         emitTopic(exSec, [exSec.name]);
     return sb.data;
@@ -1565,4 +1615,44 @@ unittest {
     auto joined = urlLines.join(" ");
     assert(!joined.canFind("`https://"), joined);
     assert(joined.canFind("\033[4;36mhttps://prohelp.freecli.org\033[0m"), joined);
+
+    // Start marker: Consolas-safe Unicode, Neutral+Cyan SGR only, ASCII fallback, TTY-only.
+    environment.remove("PROHELP_FORCE_TTY");
+    environment.remove("PROHELP_ASCII");
+    environment.remove("PROHELP_UNICODE");
+    auto markerPlain = renderStartMarker(true, false);
+    assert(displayWidthPlain(markerPlain) == 16, markerPlain);
+    assert(markerPlain.canFind("\u25AB\u25AA\u25B8"), markerPlain);
+    assert(!markerPlain.canFind("\033["), markerPlain);
+
+    auto markerColor = renderStartMarker(true, true);
+    assert(markerColor.canFind("\033[2m") && markerColor.canFind("\033[36m") && markerColor.canFind("\033[1;36m"), markerColor);
+    assert(!markerColor.canFind("\033[31m") && !markerColor.canFind("\033[32m")
+        && !markerColor.canFind("\033[33m") && !markerColor.canFind("\033[34m")
+        && !markerColor.canFind("\033[35m"), markerColor);
+
+    assert(renderStartMarker(false, false) == ".:> ==----------");
+
+    assert(wInstalled.split("\n")[0] == markerPlain, wInstalled);
+    assert(wPipe.split("\n")[0] != markerPlain, wPipe);
+    assert(l.split("\n")[0] != ".:> ==----------", l);
+    assert(p1.split("\n")[0] == markerPlain, p1);
+    assert(p2.split("\n")[0] == markerPlain, p2);
+    auto tpTty = renderTopics(cmd, "dubx", "en", 80, true, false);
+    assert(tpTty.split("\n")[0] == markerPlain, tpTty);
+    assert(tp.split("\n")[0] != ".:> ==----------", tp);
+    assert(inf.split("\n")[0] == markerPlain, inf);
+    assert(inf2.split("\n")[0] != ".:> ==----------", inf2);
+    auto pgTty = renderTopicPage(cmd, srch, ["search"], "dubx", "en", 80, 40, true, false, 1);
+    assert(pgTty.split("\n")[0] == markerPlain, pgTty);
+    auto pgPipe = renderTopicPage(cmd, srch, ["search"], "dubx", "en", 80, 40, false, false, 1);
+    assert(pgPipe.split("\n")[0] != ".:> ==----------", pgPipe);
+
+    auto allTty = renderAll(cmd, "dubx", "en", 80, true, false, true, true);
+    auto allLines = allTty.split("\n");
+    assert(allLines[0] == markerPlain, allTty);
+    size_t markerCount = 0;
+    foreach (ln; allLines)
+        if (ln == markerPlain) markerCount++;
+    assert(markerCount == 1, "expected exactly 1 start marker in renderAll");
 }
