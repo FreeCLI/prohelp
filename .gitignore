@@ -61,6 +61,7 @@ build/
 !docs/**/*.yml
 !docs/modules/ROOT/examples/**
 !scripts/*.ps1
+!scripts/*.mjs
 !.github/workflows/*.yml
 
 # Allow website source files

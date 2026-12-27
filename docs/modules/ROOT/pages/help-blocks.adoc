@@ -89,7 +89,23 @@ The marks are U+2713 and U+2717, not the emoji ✔️ and ❌: those are two col
 [[bare]]
 == Running the bare program
 
-`<cmd>` with no arguments shows a concise welcome screen by default (`bare "welcome"`): title, version, summary, description, Quick start examples, pointers to `<cmd> help` / `<cmd> help topics` / `<cmd> help/interact` / `<cmd> --help`, and ProHelp install status. Tools that prefer the full landing page on bare run set `bare "help"`.
+`<cmd>` with no arguments shows a concise **intro-only** welcome screen by default (`bare "welcome"`):
+
+* Title (bold neutral), version/alias (faint), and summary (normal).
+* Brief description paragraph (capped at 6 lines on TTY, full text in `help info`).
+* `Links:` section with standardized labels (`Docs`, `Repo`, `Issues`, `Report`) and underlined cyan URLs.
+* Help invocation instructions — **no** `Quick start:` example list and **no** command table:
+** Local help: ``Type `<cmd> -h` for usage details, or `<cmd> help topics` to browse all topics.``
+** Global help (always shown): ``Or use `help <cmd> <topic>` (or `help <cmd>`) with the global `help` command.``
+** Missing global `help` notice (TTY only, when `help` is shadowed or not installed): ``✗ `help` app is not installed. Try installing with `<installCmd>` to use the global help system.`` (or `Try installing from <url>` without backticks when `prohelp` itself is not on `PATH`).
+
+Tools that prefer the full landing page on bare run set `bare "help"`.
+
+image::prohelp-welcome-dark.png["ProHelp redesigned blank-run welcome screen (dark theme)"]
+
+image::prohelp-welcome-light.png["ProHelp redesigned blank-run welcome screen (light theme)"]
+
+image::prohelp-comparison-dark.png["Side-by-side evolution from legacy boxed help to ProHelp 0.8.0 and redesigned output"]
 
 The exception is a program designed to act on the current state of the system with no input, as `ls` lists the current folder or a REPL starts. Its author declares that in the help file (`bare "acts"`), and the bare program keeps doing its job. `prohelp check` lists the declaration so it is a visible choice, not an accident of the host's argument parsing.
 

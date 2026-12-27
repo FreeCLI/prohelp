@@ -1,13 +1,22 @@
 module prohelp.blocks;
 
 /**
- * Unboxed "Help blocks" layout (Rev 3) + Help colors + Bare-run Welcome Screen.
+ * Minimalist unboxed "Help blocks" layout + Constrained Color Meaning System
+ * + Intro-first Bare-run Welcome Screen.
  *
- * Replaces static box frames with a flat, column-aligned layout using the
- * terminal's 16-color palette (help-colors) and section-boundary paging for
- * tall programs. Bare invocation shows a concise welcome screen by default
- * (`bare "welcome"`), full usage (`bare "help"`), or passes through to the
- * host (`bare "acts"`).
+ * Palette discipline (Neutral Structure + Cyan Actions):
+ *   - Structure uses neutral ink: bold title/section headings, normal prose
+ *     and arguments/values, faint secondary descriptions/metadata keys.
+ *   - Interactive/executable tokens use ONE chromatic family (cyan):
+ *     bold cyan commands/verbs, cyan flags, underlined cyan links.
+ *   - Single-glyph status marks (`✓`/`✗`) ONLY use green/red.
+ *   - Yellow, blue, magenta, and green/red prose remain free for apps.
+ *
+ * Bare invocation (`bare "welcome"`, the default) prints a concise tool
+ * introduction, links, and help invocation instructions — never a usage dump.
+ * It always mentions `help <command> <topic>`, and when the global `help` app
+ * is not available in this shell it adds one extra colorized install line
+ * underneath (TTY only).
  */
 
 import std.algorithm : canFind, endsWith, max, min, startsWith;
@@ -15,20 +24,22 @@ import std.array : appender, array, replicate, split;
 import std.ascii : isDigit;
 import std.conv : to;
 import std.process : environment;
-import std.string : indexOf, join, strip, toLower, toUpper;
+import std.string : indexOf, join, replace, strip, toLower, toUpper;
 import std.uni : isWhite;
 import std.utf : decode, stride;
 
 import prohelp.parser;
-import prohelp.registration : probeRegistration;
+import prohelp.registration : InstallHint, globalHelpInstallHint, hasGlobalHelpApp, probeRegistration, prohelpOnPath;
 import prohelp.renderer : docsRepeatsRepo, getTerminalSize, isStdoutTTY;
 
-/// A two-column row (left = command/flag/key, right = description).
+/// A two-column row (left = command/flag/key, right = description/value/link).
 struct HelpRow {
     string left;
     string right;
-    /// Optional custom styling override for `left` ("command", "flag", "plain", "label").
+    /// Styling override for `left` ("command", "flag", "plain", "dim", "label").
     string leftKind = "command";
+    /// Styling override for `right` ("dim", "plain", "link").
+    string rightKind = "dim";
 }
 
 /// Logical block on a page, used for greedy section-boundary paging.
@@ -37,11 +48,10 @@ private struct HelpBlock {
 }
 
 /// Whether ANSI color should be emitted on `isTTY`.
+/// Precedence: NO_COLOR (off) > FORCE_COLOR / CLICOLOR_FORCE (on) > TERM=dumb (off) > isTTY.
 bool shouldUseColor(bool isTTY) {
     auto noColor = environment.get("NO_COLOR", "");
     if (noColor.length > 0)
-        return false;
-    if (environment.get("TERM", "") == "dumb")
         return false;
     auto force = environment.get("FORCE_COLOR", "");
     if (force.length > 0 && force != "0")
@@ -49,10 +59,12 @@ bool shouldUseColor(bool isTTY) {
     auto cliForce = environment.get("CLICOLOR_FORCE", "");
     if (cliForce.length > 0 && cliForce != "0")
         return true;
+    if (environment.get("TERM", "") == "dumb")
+        return false;
     return isTTY;
 }
 
-/// Whether Unicode glyphs (em dash, ellipsis, check/cross, globe) should be used.
+/// Whether Unicode glyphs (em dash, ellipsis, check/cross) should be used.
 bool useUnicodeForHelp(bool isTTY) {
     if (envFlagTrue("PROHELP_ASCII"))
         return false;
@@ -65,6 +77,10 @@ private bool envFlagTrue(string name) {
     auto v = environment.get(name, "");
     if (!v.length) return false;
     return v == "1" || v == "true" || v == "TRUE" || v == "yes" || v == "YES";
+}
+
+private bool showTtyPrompts(bool isTTY) {
+    return isTTY || envFlagTrue("PROHELP_FORCE_TTY");
 }
 
 /// Display width of a plain (un-styled) UTF-8 string in terminal columns.
@@ -99,6 +115,38 @@ private int codePointWidth(dchar c) {
     return 1;
 }
 
+/// Protect spaces inside `` `...` `` spans that fit within `maxCols` using
+/// non-breaking space (`\u00A0`) so `wrapPlain` never splits a backticked
+/// command across lines (which would drop ANSI styling on both halves).
+private string protectBackticks(string text, int maxCols) {
+    auto sb = appender!string();
+    size_t pos = 0;
+    while (pos < text.length) {
+        auto open = text.indexOf('`', pos);
+        if (open < 0) {
+            sb.put(text[pos .. $]);
+            break;
+        }
+        auto close = text.indexOf('`', open + 1);
+        if (close < 0) {
+            sb.put(text[pos .. $]);
+            break;
+        }
+        sb.put(text[pos .. open]);
+        auto span = text[open .. close + 1];
+        if (displayWidthPlain(span) <= maxCols)
+            sb.put(span.replace(" ", "\u00A0"));
+        else
+            sb.put(span);
+        pos = close + 1;
+    }
+    return sb.data;
+}
+
+private string restoreSpaces(string s) {
+    return s.replace("\u00A0", " ");
+}
+
 /// Wrap plain text into lines of at most `maxCols` display columns.
 string[] wrapPlain(string text, int maxCols) {
     if (maxCols < 1) maxCols = 1;
@@ -114,7 +162,6 @@ string[] wrapPlain(string text, int maxCols) {
             outLines ~= s;
             continue;
         }
-        // Preserve leading spaces on wrapped paragraphs only for first line.
         string cur = "";
         int curW = 0;
         foreach (word; s.split(" ")) {
@@ -159,6 +206,13 @@ string[] wrapPlain(string text, int maxCols) {
             outLines ~= cur.stripRightPlain();
     }
     return outLines.length ? outLines : [""];
+}
+
+private string[] wrapKeepingCommands(string text, int maxCols) {
+    auto wrapped = wrapPlain(protectBackticks(text, maxCols), maxCols);
+    foreach (ref ln; wrapped)
+        ln = restoreSpaces(ln);
+    return wrapped;
 }
 
 private string[] splitPlainWord(string word, int maxCols) {
@@ -233,16 +287,17 @@ string truncatePlain(string s, int maxCols, string ell) {
     return outS ~ ell;
 }
 
-// ---- 16-color SGR styling roles (help-colors.adoc) ----
+// ---- Constrained Color Meaning System (Neutral Structure + Cyan Actions) ----
 
-private enum sgrReset = "\033[0m";
-private enum sgrProgName = "\033[1;36m"; // bold cyan
-private enum sgrSectionLabel = "\033[1;90m"; // bold bright black (grey)
-private enum sgrCommand = "\033[1;32m"; // bold green
-private enum sgrFlag = "\033[36m"; // cyan
-private enum sgrDim = "\033[2m"; // faint
-private enum sgrOk = "\033[32m"; // green
-private enum sgrErr = "\033[31m"; // red
+private enum sgrReset        = "\033[0m";
+private enum sgrTitle        = "\033[1m";    // Title / app name: bold neutral (pure contrast, no cmd collision)
+private enum sgrSectionLabel = "\033[1m";    // Section heading: bold neutral + trailing colon
+private enum sgrCommand      = "\033[1;36m"; // Command / verb / inline cmd: bold cyan
+private enum sgrFlag         = "\033[36m";   // Flag (--opt, -h): cyan (lighter weight, same hue)
+private enum sgrLink         = "\033[4;36m"; // Link / URL: underline cyan
+private enum sgrDim          = "\033[2m";    // Secondary / description / footer / key / version: faint
+private enum sgrOk           = "\033[32m";   // Status mark glyph ONLY (`✓`)
+private enum sgrErr          = "\033[31m";   // Status mark glyph ONLY (`✗`)
 
 private string styleWrap(string sgr, string text, bool color) {
     if (!color || !text.length) return text;
@@ -257,44 +312,68 @@ private string styleDim(string text, bool color) {
     return styleWrap(sgrDim, text, color);
 }
 
-/// Style prose that is faint except for backticked commands in bold green,
-/// keeping the backticks in the text (help-colors rule 7).
-private string styleFaintWithInlineCommands(string text, bool color) {
+private string styleLink(string text, bool color) {
+    return styleWrap(sgrLink, text, color);
+}
+
+/// Style prose with backticked commands in bold cyan (`sgrCommand`), keeping
+/// the backticks in the text. Set `faintBase = true` for secondary/footer lines
+/// and `false` for primary guidance/body prose.
+private string styleInlineCommands(string text, bool color, bool faintBase) {
     if (!color || !text.length) return text;
     auto sb = appender!string();
-    sb.put(sgrDim);
+    bool faintOpen = false;
+    void openFaint() {
+        if (faintBase && !faintOpen) {
+            sb.put(sgrDim);
+            faintOpen = true;
+        }
+    }
+    void closeFaint() {
+        if (faintOpen) {
+            sb.put(sgrReset);
+            faintOpen = false;
+        }
+    }
     size_t pos = 0;
     while (pos < text.length) {
         auto open = text.indexOf('`', pos);
         if (open < 0) {
+            openFaint();
             sb.put(text[pos .. $]);
             break;
         }
         auto close = text.indexOf('`', open + 1);
         if (close < 0) {
+            openFaint();
             sb.put(text[pos .. $]);
             break;
         }
+        openFaint();
         sb.put(text[pos .. open + 1]);
-        sb.put(sgrReset);
+        closeFaint();
         sb.put(sgrCommand);
         sb.put(text[open + 1 .. close]);
         sb.put(sgrReset);
-        sb.put(sgrDim);
+        openFaint();
         sb.put("`");
         pos = close + 1;
     }
-    sb.put(sgrReset);
+    closeFaint();
     return sb.data;
 }
 
+private string styleFaintWithInlineCommands(string text, bool color) {
+    return styleInlineCommands(text, color, true);
+}
+
 /// Colorize a command specification (`extend sync [--mode=...] <dir>`):
-/// leading command words are bold green, flags (`--x`, `-x`) are cyan,
-/// and placeholders/arguments stay normal.
-string colorizeCommandSpec(string spec, bool color) {
+/// leading command words are bold cyan, flags (`--x`, `-x`) are cyan,
+/// and placeholders/arguments stay normal neutral ink.
+private string colorizeCommandSpecImpl(string spec, bool color, bool startInLeadingCmd) {
     if (!color || !spec.length) return spec;
     auto sb = appender!string();
-    bool inLeadingCmd = true;
+    bool inLeadingCmd = startInLeadingCmd;
     size_t i = 0;
     while (i < spec.length) {
         if (spec[i] == ' ') {
@@ -308,19 +387,14 @@ string colorizeCommandSpec(string spec, bool color) {
         string tok = spec[start .. i];
         if (tok.startsWith("-")) {
             inLeadingCmd = false;
-            // Keep `--` standalone or `---` normal, flags cyan.
             if (tok == "--" || tok == "-")
                 sb.put(tok);
-            else {
-                // Split `--flag=<arg>` or `--flag[=...]` so only the flag part is cyan?
-                // Rule 7: "No color inside a token. A command, a flag, or an argument is colored whole."
+            else
                 sb.put(sgrFlag ~ tok ~ sgrReset);
-            }
             continue;
         }
         if (tok.startsWith("<") || tok.startsWith("[") || tok.startsWith("(") || tok == "..." || tok == "\u2026" || tok == "|") {
             inLeadingCmd = false;
-            // If bracketed option like `[--json]` or `[--mode=...]`, color whole token if it starts with `[--` or `[-`?
             if ((tok.startsWith("[--") || tok.startsWith("[-")) && !tok.canFind('|'))
                 sb.put(sgrFlag ~ tok ~ sgrReset);
             else
@@ -341,18 +415,37 @@ string colorizeCommandSpec(string spec, bool color) {
     return sb.data;
 }
 
+string colorizeCommandSpec(string spec, bool color) {
+    return colorizeCommandSpecImpl(spec, color, true);
+}
+
+private string colorizeCommandArgsOnly(string spec, bool color) {
+    return colorizeCommandSpecImpl(spec, color, false);
+}
+
 private string styleLeftCell(const HelpRow row, bool color) {
     if (!color) return row.left;
     if (row.leftKind == "flag")
         return sgrFlag ~ row.left ~ sgrReset;
     if (row.leftKind == "plain")
         return row.left;
+    if (row.leftKind == "dim")
+        return sgrDim ~ row.left ~ sgrReset;
     if (row.leftKind == "label")
         return sgrSectionLabel ~ row.left ~ sgrReset;
     return colorizeCommandSpec(row.left, color);
 }
 
-// ---- Shared column formatter (layout-prototype.js) ----
+private string styleRightCell(const HelpRow row, string text, bool color) {
+    if (!color || !text.length) return text;
+    if (row.rightKind == "link")
+        return styleLink(text, color);
+    if (row.rightKind == "plain")
+        return styleInlineCommands(text, color, false);
+    return styleInlineCommands(text, color, true);
+}
+
+// ---- Shared column formatter ----
 
 int computeColumnWidth(const HelpRow[] rows, int textW) {
     int maxLeft = 0;
@@ -370,20 +463,31 @@ string[] formatRows(const HelpRow[] rows, int textW, int col, bool color) {
     foreach (r; rows) {
         string styledLeft = styleLeftCell(r, color);
         int leftW = displayWidthPlain(r.left);
+        bool isLink = (r.rightKind == "link");
         if (textW < 50 || descW < 20) {
             outLines ~= "  " ~ styledLeft;
             if (r.right.length) {
-                foreach (ln; wrapPlain(r.right, max(12, textW - 6)))
-                    outLines ~= "      " ~ styleDim(ln, color);
+                if (isLink) {
+                    // Keep URLs intact on their own indented line for copy/click safety.
+                    outLines ~= "      " ~ styleLink(r.right, color);
+                } else {
+                    foreach (ln; wrapKeepingCommands(r.right, max(12, textW - 6)))
+                        outLines ~= "      " ~ styleRightCell(r, ln, color);
+                }
             }
+            continue;
+        }
+        if (isLink && displayWidthPlain(r.right) > descW) {
+            outLines ~= "  " ~ styledLeft;
+            outLines ~= "      " ~ styleLink(r.right, color);
             continue;
         }
         if (leftW > col) {
             outLines ~= "  " ~ styledLeft;
             if (r.right.length) {
                 string pad = replicate(" ", 2 + col + 2);
-                foreach (ln; wrapPlain(r.right, descW))
-                    outLines ~= pad ~ styleDim(ln, color);
+                foreach (ln; wrapKeepingCommands(r.right, descW))
+                    outLines ~= pad ~ styleRightCell(r, ln, color);
             }
             continue;
         }
@@ -391,18 +495,18 @@ string[] formatRows(const HelpRow[] rows, int textW, int col, bool color) {
             outLines ~= "  " ~ styledLeft;
             continue;
         }
-        auto ls = wrapPlain(r.right, descW);
-        outLines ~= "  " ~ styledLeft ~ replicate(" ", col - leftW) ~ "  " ~ styleDim(ls[0], color);
+        auto ls = wrapKeepingCommands(r.right, descW);
+        outLines ~= "  " ~ styledLeft ~ replicate(" ", col - leftW) ~ "  " ~ styleRightCell(r, ls[0], color);
         if (ls.length > 1) {
             string pad = replicate(" ", 2 + col + 2);
             foreach (ln; ls[1 .. $])
-                outLines ~= pad ~ styleDim(ln, color);
+                outLines ~= pad ~ styleRightCell(r, ln, color);
         }
     }
     return outLines;
 }
 
-// ---- Helpers for extracting metadata, usage, commands, examples ----
+// ---- Helpers for extracting metadata, usage, commands ----
 
 private string localizedSummary(const Command cmd, string localeCode) {
     auto low = localeCode.toLower();
@@ -426,21 +530,44 @@ private string ellChar(bool unicode) {
     return unicode ? "\u2026" : "...";
 }
 
-private string[] detectionLines(string invokedAs, int textW, bool isTTY, bool unicode, bool color) {
-    if (!isTTY) return [];
-    if (environment.get("PROHELP_QUIET", "") == "1") return [];
-    bool installed = probeRegistration().looksConfigured;
-    string mark = installed ? (unicode ? "\u2713" : "yes:") : (unicode ? "\u2717" : "no:");
-    string text = installed
-        ? mark ~ " ProHelp is installed: `help " ~ invokedAs ~ "` also works in this shell."
-        : mark ~ " ProHelp is not installed. For a global `help` command, install ProHelp from https://prohelp.freecli.org";
-    auto wrapped = wrapPlain(text, textW);
-    foreach (idx, ref ln; wrapped)
-        ln = styleStatusLine(ln, idx == 0, installed, unicode, color);
+private string[] buildMissingHelpLines(InstallHint hint, int textW, bool unicode, bool color) {
+    string mark = unicode ? "\u2717" : "no:";
+    string hang = unicode ? "  " : "    ";
+    int wrapW = max(16, textW - cast(int) hang.length);
+    string tail = hint.isUrl
+        ? "Try installing from " ~ hint.target ~ " to use the global help system."
+        : "Try installing with `" ~ hint.target ~ "` to use the global help system.";
+    string full = mark ~ " `help` app is not installed. " ~ tail;
+    auto wrapped = wrapKeepingCommands(full, wrapW);
+    foreach (idx, ref ln; wrapped) {
+        ln = styleStatusLine(ln, idx == 0, false, unicode, color, false);
+        if (idx > 0)
+            ln = hang ~ ln;
+    }
     return wrapped;
 }
 
-private string styleStatusLine(string ln, bool firstLine, bool ok, bool unicode, bool color) {
+private string[] detectionLines(string invokedAs, int textW, bool effTTY, bool unicode, bool color) {
+    if (!effTTY) return [];
+    if (environment.get("PROHELP_QUIET", "") == "1") return [];
+    auto probe = probeRegistration();
+    bool installed = probe.looksConfigured;
+    if (!installed)
+        return buildMissingHelpLines(globalHelpInstallHint(probe.onPath), textW, unicode, color);
+    string mark = unicode ? "\u2713" : "yes:";
+    string text = mark ~ " Global `help` app is installed: `help " ~ invokedAs ~ " <topic>` works in this shell.";
+    string hang = unicode ? "  " : "    ";
+    int wrapW = max(16, textW - cast(int) hang.length);
+    auto wrapped = wrapKeepingCommands(text, wrapW);
+    foreach (idx, ref ln; wrapped) {
+        ln = styleStatusLine(ln, idx == 0, true, unicode, color, true);
+        if (idx > 0)
+            ln = hang ~ ln;
+    }
+    return wrapped;
+}
+
+private string styleStatusLine(string ln, bool firstLine, bool ok, bool unicode, bool color, bool faintBody = true) {
     if (!color) return ln;
     string mark = ok ? (unicode ? "\u2713" : "yes:") : (unicode ? "\u2717" : "no:");
     string markSgr = ok ? sgrOk : sgrErr;
@@ -450,13 +577,12 @@ private string styleStatusLine(string ln, bool firstLine, bool ok, bool unicode,
         prefix = markSgr ~ mark ~ sgrReset;
         rest = ln[mark.length .. $];
     }
-    // Style backticks as commands; URLs (`https://...`) stay normal.
     auto sb = appender!string();
     sb.put(prefix);
     size_t pos = 0;
     bool faintOpen = false;
     void openFaint() {
-        if (!faintOpen) { sb.put(sgrDim); faintOpen = true; }
+        if (faintBody && !faintOpen) { sb.put(sgrDim); faintOpen = true; }
     }
     void closeFaint() {
         if (faintOpen) { sb.put(sgrReset); faintOpen = false; }
@@ -471,9 +597,17 @@ private string styleStatusLine(string ln, bool firstLine, bool ok, bool unicode,
             }
             closeFaint();
             size_t endUrl = http;
-            while (endUrl < rest.length && rest[endUrl] != ' ')
+            while (endUrl < rest.length && rest[endUrl] != ' ' && rest[endUrl] != '`')
                 endUrl++;
-            sb.put(rest[http .. endUrl]);
+            // Exclude trailing sentence punctuation from the underlined URL span.
+            while (endUrl > http) {
+                char lastCh = rest[endUrl - 1];
+                if (lastCh == '.' || lastCh == ',' || lastCh == ';' || lastCh == ':' || lastCh == ')' || lastCh == ']')
+                    endUrl--;
+                else
+                    break;
+            }
+            sb.put(sgrLink ~ rest[http .. endUrl] ~ sgrReset);
             pos = endUrl;
             continue;
         }
@@ -500,19 +634,6 @@ private string styleStatusLine(string ln, bool firstLine, bool ok, bool unicode,
     return sb.data;
 }
 
-private bool isSelfHelpExample(string cmdLine, string cmdName, string invokedAs) {
-    auto t = cmdLine.strip().toLower();
-    if (!t.length) return true;
-    foreach (n; [cmdName.toLower(), invokedAs.toLower()]) {
-        if (!n.length) continue;
-        if (t == n || t == n ~ " ?" || t == n ~ " help" || t == n ~ " -help"
-                || t == n ~ " --help" || t == n ~ " -h" || t == n ~ " help/interact"
-                || t == n ~ " -help/interact" || t == n ~ " --help/interact")
-            return true;
-    }
-    return false;
-}
-
 private HelpRow[] extractUsageRows(const Command cmd, string invokedAs) {
     HelpRow[] rows;
     if (cmd.usageLines.length) {
@@ -528,18 +649,16 @@ private HelpRow[] extractUsageRows(const Command cmd, string invokedAs) {
             foreach (rawLine; s.content.split("\n")) {
                 auto ln = rawLine.strip();
                 if (!ln.length) {
-                    if (rows.length) return rows; // stop at first blank line after usage block
+                    if (rows.length) return rows;
                     continue;
                 }
                 if (rows.length >= 4) break;
-                // Only treat lines as usage rows if they look like command invocations
                 bool looksCmd = ln.startsWith(cmd.name ~ " ") || ln.startsWith(invokedAs ~ " ")
                     || ln == cmd.name || ln == invokedAs || ln.canFind("<") || ln.canFind("[");
                 if (!looksCmd && rows.length > 0)
                     break;
                 if (!looksCmd && rows.length == 0)
                     continue;
-                // Split on 2+ spaces if author aligned a description
                 string left = ln;
                 string right = "";
                 auto gap = ln.indexOf("  ");
@@ -567,7 +686,30 @@ private string rewriteCmdPrefix(string spec, string cmdName, string invokedAs) {
     return spec;
 }
 
-private string commandSignature(const Command cmd, const Section sub, string prefix, bool unicode) {
+/// Remove optional `[--flag ...]` segments on the landing page command list so
+/// commands stay scannable on 80x24 terminals (flags live on `<cmd> help <subcmd>`).
+private string stripOptionalFlags(string sig) {
+    auto sb = appender!string();
+    size_t i = 0;
+    while (i < sig.length) {
+        if (sig[i] == '[') {
+            auto close = sig.indexOf(']', i + 1);
+            if (close > i) {
+                auto inner = sig[i + 1 .. close].strip();
+                if (inner.startsWith("-")) {
+                    i = close + 1;
+                    while (i < sig.length && sig[i] == ' ') i++;
+                    continue;
+                }
+            }
+        }
+        sb.put(sig[i]);
+        i++;
+    }
+    return sb.data.strip();
+}
+
+private string commandSignature(const Command cmd, const Section sub, string prefix, bool unicode, bool compact = false) {
     string base = prefix.length ? (prefix ~ " " ~ sub.name) : sub.name;
     string ell = ellChar(unicode);
     if (sub.subsections.length > 0 && sub.content.length == 0)
@@ -580,11 +722,10 @@ private string commandSignature(const Command cmd, const Section sub, string pre
             if (cmd.name.length && stripped.startsWith(cmd.name ~ " "))
                 stripped = stripped[cmd.name.length + 1 .. $].strip();
             if (stripped == base || stripped.startsWith(base ~ " "))
-                return stripped;
+                return compact ? stripOptionalFlags(stripped) : stripped;
             if (stripped == sub.name || stripped.startsWith(sub.name ~ " ")) {
-                if (prefix.length)
-                    return prefix ~ " " ~ stripped;
-                return stripped;
+                auto full = prefix.length ? (prefix ~ " " ~ stripped) : stripped;
+                return compact ? stripOptionalFlags(full) : full;
             }
             break;
         }
@@ -627,15 +768,15 @@ private CommandSectionBlock[] collectCommandBlocks(const Command cmd, bool unico
                 bool anyLeaf = false;
                 foreach (grand; sub.subsections) {
                     anyLeaf = true;
-                    string sig = commandSignature(cmd, grand, sub.name, unicode);
+                    string sig = commandSignature(cmd, grand, sub.name, unicode, true);
                     if (grand.subsections.length > 0 && !sig.endsWith("\u2026") && !sig.endsWith("..."))
                         sig ~= " " ~ ellChar(unicode);
                     b.rows ~= HelpRow(sig, grand.summary, "command");
                 }
                 if (!anyLeaf)
-                    b.rows ~= HelpRow(commandSignature(cmd, sub, "", unicode), sub.summary, "command");
+                    b.rows ~= HelpRow(commandSignature(cmd, sub, "", unicode, true), sub.summary, "command");
             } else {
-                b.rows ~= HelpRow(commandSignature(cmd, sub, "", unicode), sub.summary, "command");
+                b.rows ~= HelpRow(commandSignature(cmd, sub, "", unicode, true), sub.summary, "command");
             }
         }
         if (b.rows.length == 0 && sec.content.length)
@@ -646,8 +787,6 @@ private CommandSectionBlock[] collectCommandBlocks(const Command cmd, bool unico
     if (blocks.length > 0)
         return blocks;
 
-    // Fallback for schemas that do not yet have `topic "commands"` / `kind "commands"`:
-    // show inline groups with subsections, plus a `Topics` block of non-builtin topics.
     HelpRow[] topicRows;
     foreach (sec; cmd.sections) {
         if (sec.name == "usage" || sec.name == "start" || sec.name == "compatibility"
@@ -674,45 +813,39 @@ private CommandSectionBlock[] collectCommandBlocks(const Command cmd, bool unico
     return blocks;
 }
 
-private Example[] collectStarterExamples(const Command cmd, string invokedAs, size_t maxCount = 4) {
-    Example[] outEx;
-    void scanSection(const Section s) {
-        foreach (ex; s.examples) {
-            if (outEx.length >= maxCount) return;
-            if (!ex.command.length || isSelfHelpExample(ex.command, cmd.name, invokedAs))
-                continue;
-            outEx ~= new Example();
-            outEx[$ - 1].title = ex.title;
-            outEx[$ - 1].command = rewriteCmdPrefix(ex.command, cmd.name, invokedAs);
-        }
-    }
-    foreach (preferred; ["examples", "start", "usage"]) {
-        foreach (s; cmd.sections)
-            if (s.name == preferred) scanSection(s);
-    }
-    if (outEx.length < maxCount) {
-        foreach (s; cmd.sections) {
-            if (s.name == "examples" || s.name == "start" || s.name == "usage") continue;
-            scanSection(s);
-            foreach (sub; s.subsections)
-                scanSection(sub);
-        }
-    }
-    return outEx;
-}
-
 private bool isBuiltinOrReservedTopicName(string name) {
-    return name == "usage" || name == "start" || name == "compatibility"
+    return name == "usage" || name == "compatibility"
         || name == "info" || name == "examples" || name == "environment"
         || name == "exit-codes";
+}
+
+private void styleIdentityLines(ref string[] lines, string titlePart, string metaSuffix, bool color) {
+    if (!color || !titlePart.length || lines.length == 0)
+        return;
+    if (lines[0].startsWith(titlePart)) {
+        lines[0] = sgrTitle ~ titlePart ~ sgrReset ~ lines[0][titlePart.length .. $];
+    }
+    if (!metaSuffix.length)
+        return;
+    string needle = metaSuffix.strip();
+    foreach (ref ln; lines[0 .. min(lines.length, 2)]) {
+        auto idx = ln.indexOf(needle);
+        if (idx >= 0) {
+            ln = ln[0 .. idx] ~ sgrDim ~ needle ~ sgrReset ~ ln[idx + needle.length .. $];
+            break;
+        }
+    }
 }
 
 // ---- Public Screen Renderers ----
 
 /// Bare-run Welcome Screen (`bare "welcome"`, the default).
+/// Intro-only: brief description, links, and help invocation instructions.
+/// Never dumps usage details or command tables.
 string renderWelcome(const Command cmd, string invokedAs, string localeCode,
         int width, bool isTTY, bool color) {
-    bool unicode = useUnicodeForHelp(isTTY);
+    bool effTTY = showTtyPrompts(isTTY);
+    bool unicode = useUnicodeForHelp(effTTY);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
@@ -722,64 +855,72 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
 
     auto lines = appender!(string[])();
 
-    // Welcome identity line
+    // Header: bold neutral title + faint (cmd version) + normal summary.
     string titlePart = cmdDisplay;
     string metaSuffix = "";
     if (cmd.title.length && cmd.title.toLower() != cmdDisplay.toLower()) {
         titlePart = cmd.title;
-        metaSuffix = " (" ~ cmdDisplay ~ (cmd.appVersion.length ? " " ~ cmd.appVersion : "") ~ ")";
+        metaSuffix = " (" ~ cmdDisplay ~ (cmd.appVersion.length ? "\u00A0" ~ cmd.appVersion : "") ~ ")";
     } else if (cmd.appVersion.length) {
         metaSuffix = " " ~ cmd.appVersion;
     }
-    string headPlain = "Welcome to " ~ titlePart ~ metaSuffix ~ (sum.length ? " " ~ dash ~ " " ~ sum : "");
+    string metaPlain = restoreSpaces(metaSuffix);
+    string headPlain = titlePart ~ metaSuffix ~ (sum.length ? " " ~ dash ~ " " ~ sum : "");
     auto headWrapped = wrapPlain(headPlain, textW);
-    if (color && headWrapped.length > 0) {
-        auto idx = headWrapped[0].indexOf(titlePart);
-        if (idx >= 0) {
-            headWrapped[0] = headWrapped[0][0 .. idx]
-                ~ sgrProgName ~ titlePart ~ sgrReset
-                ~ headWrapped[0][idx + titlePart.length .. $];
-        }
-    }
+    foreach (ref ln; headWrapped)
+        ln = restoreSpaces(ln);
+    styleIdentityLines(headWrapped, titlePart, metaPlain, color);
     lines.put(headWrapped);
 
+    // Brief description paragraph (normal prose weight, capped at 6 lines on TTY).
     if (desc.length && desc != sum) {
         lines.put("");
-        lines.put(wrapPlain(desc, textW));
+        auto dLines = wrapKeepingCommands(desc, textW);
+        bool capped = effTTY && dLines.length > 6;
+        if (capped)
+            dLines = dLines[0 .. 6];
+        foreach (ln; dLines)
+            lines.put(styleInlineCommands(ln, color, false));
+        if (capped) {
+            string more = ellChar(unicode) ~ " (see `" ~ cmdDisplay ~ " help info` for full description)";
+            foreach (ln; wrapKeepingCommands(more, textW))
+                lines.put(styleFaintWithInlineCommands(ln, color));
+        }
     }
 
-    auto examples = collectStarterExamples(cmd, cmdDisplay, 4);
-    HelpRow[] quickRows;
-    foreach (ex; examples)
-        quickRows ~= HelpRow(ex.command, ex.title, "command");
+    // Relevant links section (standardized labels, dim keys, underlined cyan URLs).
+    HelpRow[] linkRows;
+    if (cmd.docsUrl.length && !docsRepeatsRepo(cmd.docsUrl, cmd.homepage))
+        linkRows ~= HelpRow("Docs", cmd.docsUrl, "dim", "link");
+    if (cmd.homepage.length)
+        linkRows ~= HelpRow("Repo", cmd.homepage, "dim", "link");
+    if (cmd.issuesUrl.length)
+        linkRows ~= HelpRow("Issues", cmd.issuesUrl, "dim", "link");
+    if (cmd.issuesAiUrl.length)
+        linkRows ~= HelpRow("Report", cmd.issuesAiUrl, "dim", "link");
 
-    HelpRow[] helpRows = [
-        HelpRow(cmdDisplay ~ " help", "Usage and commands", "command"),
-        HelpRow(cmdDisplay ~ " help topics", "Browse all help topics", "command"),
-    ];
-    if (isTTY)
-        helpRows ~= HelpRow(cmdDisplay ~ " help/interact", "Interactive help browser", "command");
-    else
-        helpRows ~= HelpRow(cmdDisplay ~ " help/json", "Machine-readable JSON help", "command");
-    helpRows ~= HelpRow(cmdDisplay ~ " --help", "Same as `" ~ cmdDisplay ~ " help` (`-h` also works)", "command");
-
-    HelpRow[] allRows = quickRows ~ helpRows;
-    int col = computeColumnWidth(allRows, textW);
-
-    if (quickRows.length) {
+    if (linkRows.length) {
         lines.put("");
-        lines.put(styleLabel("Quick start:", color));
-        lines.put(formatRows(quickRows, textW, col, color));
+        lines.put(styleLabel("Links:", color));
+        int col = computeColumnWidth(linkRows, textW);
+        lines.put(formatRows(linkRows, textW, col, color));
     }
 
+    // Help invocation instructions: ALWAYS include local `-h` and global `help <cmd> <topic>`.
     lines.put("");
-    lines.put(styleLabel("Get help:", color));
-    lines.put(formatRows(helpRows, textW, col, color));
+    string localHint = "Type `" ~ cmdDisplay ~ " -h` for usage details, or `" ~ cmdDisplay ~ " help topics` to browse all topics.";
+    foreach (ln; wrapKeepingCommands(localHint, textW))
+        lines.put(styleInlineCommands(ln, color, false));
 
-    auto det = detectionLines(cmdDisplay, textW, isTTY, unicode, color);
-    if (det.length) {
-        lines.put("");
-        lines.put(det);
+    string globalHint = "Or use `help " ~ cmdDisplay ~ " <topic>` (or `help " ~ cmdDisplay ~ "`) with the global `help` command.";
+    foreach (ln; wrapKeepingCommands(globalHint, textW))
+        lines.put(styleFaintWithInlineCommands(ln, color));
+
+    // Extra line when the global `help` app is not installed (TTY only).
+    if (effTTY && environment.get("PROHELP_QUIET", "") != "1") {
+        auto probe = probeRegistration();
+        if (!probe.looksConfigured)
+            lines.put(buildMissingHelpLines(globalHelpInstallHint(probe.onPath), textW, unicode, color));
     }
 
     return lines.data.join("\n") ~ "\n";
@@ -788,30 +929,26 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
 /// Landing page (`<cmd> help`, `<cmd> --help`, `<cmd> -h`, `<cmd> help <n>`).
 string renderLanding(const Command cmd, string invokedAs, string localeCode,
         int width, int height, bool isTTY, bool color, int page = 1) {
-    bool unicode = useUnicodeForHelp(isTTY);
+    bool effTTY = showTtyPrompts(isTTY);
+    bool unicode = useUnicodeForHelp(effTTY);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
     string sum = localizedSummary(cmd, localeCode);
 
-    // Header
-    string[] head;
-    foreach (ln; wrapPlain(
-            (sum.length ? (cmdDisplay ~ (cmd.appVersion.length ? " " ~ cmd.appVersion : "") ~ " " ~ dash ~ " " ~ sum)
-                        : (cmdDisplay ~ (cmd.appVersion.length ? " " ~ cmd.appVersion : ""))),
-            textW))
-        head ~= ln;
-    // Cap identity to 2 lines with ellipsis on TTY
-    if (isTTY && head.length > 2) {
-        string plainId = cmdDisplay ~ (cmd.appVersion.length ? " " ~ cmd.appVersion : "") ~ " " ~ dash ~ " " ~ sum;
+    string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
+    string plainId = sum.length
+        ? (cmdDisplay ~ verPart ~ " " ~ dash ~ " " ~ sum)
+        : (cmdDisplay ~ verPart);
+    string[] head = wrapPlain(plainId, textW);
+    if (effTTY && head.length > 2) {
         int maxTwo = max(displayWidthPlain(cmdDisplay) + 8, textW * 2 - 4);
         head = wrapPlain(truncatePlain(plainId, maxTwo, ellChar(unicode)), textW);
     }
-    if (color && head.length > 0 && head[0].startsWith(cmdDisplay))
-        head[0] = sgrProgName ~ cmdDisplay ~ sgrReset ~ head[0][cmdDisplay.length .. $];
+    styleIdentityLines(head, cmdDisplay, verPart, color);
 
     string ptrPlain = "For all help topics, type `" ~ cmdDisplay ~ " help topics`. Usage topic is printed below.";
-    foreach (ln; wrapPlain(ptrPlain, textW))
+    foreach (ln; wrapKeepingCommands(ptrPlain, textW))
         head ~= styleFaintWithInlineCommands(ln, color);
     head ~= "";
 
@@ -833,26 +970,26 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
     }
     foreach (b; cmdBlocks) {
         HelpBlock hb;
-        string lbl = (isTTY || b.topicPath == "topics")
+        string lbl = (effTTY || b.topicPath == "topics")
             ? (b.heading ~ ":")
             : (b.heading ~ " (" ~ cmdDisplay ~ " help " ~ b.topicPath ~ "):");
         hb.lines ~= styleLabel(lbl, color);
         if (b.rows.length)
             hb.lines ~= formatRows(b.rows, textW, col, color);
         else if (b.bodyFallback.length)
-            hb.lines ~= wrapPlain(b.bodyFallback, textW);
+            hb.lines ~= wrapKeepingCommands(b.bodyFallback, textW);
         hb.lines ~= "";
         secBlocks ~= hb;
     }
 
-    auto det = detectionLines(cmdDisplay, textW, isTTY, unicode, color);
+    auto det = detectionLines(cmdDisplay, textW, effTTY, unicode, color);
 
     string[] full;
     full ~= head;
     foreach (b; secBlocks)
         full ~= b.lines;
 
-    if (!isTTY) {
+    if (!effTTY) {
         while (full.length && full[$ - 1] == "")
             full.length -= 1;
         full ~= "";
@@ -877,13 +1014,12 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
         return full.join("\n") ~ "\n";
     }
 
-    // Greedy section-boundary paging
     string[] pageFooter(int n, int total) {
         string hint = n < total
             ? "Page " ~ n.to!string ~ "/" ~ total.to!string ~ ". Type `" ~ cmdDisplay ~ " help " ~ (n + 1).to!string ~ "` to see the next page."
             : "Page " ~ n.to!string ~ "/" ~ total.to!string ~ " (last). Type `" ~ cmdDisplay ~ " help 1` for the first page.";
         string[] f;
-        foreach (ln; wrapPlain(hint, textW))
+        foreach (ln; wrapKeepingCommands(hint, textW))
             f ~= styleFaintWithInlineCommands(ln, color);
         f ~= det;
         return f;
@@ -907,11 +1043,10 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
     int total = cast(int) pages.length;
     foreach (idx, ref p; pages) {
         if (idx > 0) {
-            string ch = cmdDisplay ~ (cmd.appVersion.length ? " " ~ cmd.appVersion : "")
-                ~ " " ~ dash ~ " help, page " ~ (idx + 1).to!string ~ "/" ~ total.to!string;
-            if (color && ch.startsWith(cmdDisplay))
-                ch = sgrProgName ~ cmdDisplay ~ sgrReset ~ ch[cmdDisplay.length .. $];
-            p[0] = ch;
+            string[] ch = [cmdDisplay ~ verPart
+                ~ " " ~ dash ~ " help, page " ~ (idx + 1).to!string ~ "/" ~ total.to!string];
+            styleIdentityLines(ch, cmdDisplay, verPart, color);
+            p[0] = ch[0];
             p[1] = "";
         }
     }
@@ -928,17 +1063,17 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
 /// `<cmd> help topics`: directory of in-depth documents (`usage` first, `examples` last).
 string renderTopics(const Command cmd, string invokedAs, string localeCode,
         int width, bool isTTY, bool color) {
-    bool unicode = useUnicodeForHelp(isTTY);
+    bool effTTY = showTtyPrompts(isTTY);
+    bool unicode = useUnicodeForHelp(effTTY);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
 
     HelpRow[] rows;
-    rows ~= HelpRow("usage", "The landing page: usage and every command (same as " ~ cmdDisplay ~ " help)", "command");
+    rows ~= HelpRow("usage", "The landing page: usage and every command (same as `" ~ cmdDisplay ~ " help`)", "command");
 
     foreach (sec; cmd.sections) {
         if (isBuiltinOrReservedTopicName(sec.name)) continue;
-        // Skip bare `commands` container if it has no body prose beyond its children.
         if (sec.name == "commands" && !sec.content.length && !sec.examples.length)
             continue;
         rows ~= HelpRow(sec.name, sec.summary, "command");
@@ -955,7 +1090,7 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
             rows ~= HelpRow("compatibility", sec.summary, "command");
     }
 
-    rows ~= HelpRow("info", "Conformance, ProHelp status, version, license, repository, issues", "command");
+    rows ~= HelpRow("info", "Conformance, version, license, links, and status", "command");
 
     foreach (sec; cmd.sections) {
         if (sec.name == "examples")
@@ -965,20 +1100,22 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
     int col = computeColumnWidth(rows, textW);
 
     auto lines = appender!(string[])();
-    string head = cmdDisplay ~ (cmd.appVersion.length ? " " ~ cmd.appVersion : "") ~ " " ~ dash ~ " help topics";
-    if (color && head.startsWith(cmdDisplay))
-        head = sgrProgName ~ cmdDisplay ~ sgrReset ~ head[cmdDisplay.length .. $];
-    lines.put(head);
+    string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
+    string[] headArr = [cmdDisplay ~ verPart ~ " " ~ dash ~ " help topics"];
+    styleIdentityLines(headArr, cmdDisplay, verPart, color);
+    lines.put(headArr[0]);
     lines.put("");
     lines.put(styleLabel("Topics:", color));
     lines.put(formatRows(rows, textW, col, color));
     lines.put("");
 
-    string openHint = "Open one: " ~ cmdDisplay ~ " help <topic>    Everything: " ~ cmdDisplay ~ " help all";
-    lines.put(wrapPlain(openHint, textW));
-    if (isTTY) {
-        string tuiHint = "Interactive browser (takes over the terminal): " ~ cmdDisplay ~ " help/interact";
-        lines.put(wrapPlain(tuiHint, textW));
+    string openHint = "Open: `" ~ cmdDisplay ~ " help <topic>`    All: `" ~ cmdDisplay ~ " help all`    JSON: `" ~ cmdDisplay ~ " help/json`";
+    foreach (ln; wrapKeepingCommands(openHint, textW))
+        lines.put(styleFaintWithInlineCommands(ln, color));
+    if (effTTY) {
+        string tuiHint = "Interactive (takes over the terminal): `" ~ cmdDisplay ~ " help/interact`";
+        foreach (ln; wrapKeepingCommands(tuiHint, textW))
+            lines.put(styleFaintWithInlineCommands(ln, color));
     }
     return lines.data.join("\n") ~ "\n";
 }
@@ -986,72 +1123,80 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
 /// `<cmd> help info`: conformance, ProHelp status, and project metadata.
 string renderInfo(const Command cmd, string invokedAs, string localeCode,
         int width, bool isTTY, bool color, bool conformsSet, bool conforms) {
-    bool unicode = useUnicodeForHelp(isTTY);
+    bool effTTY = showTtyPrompts(isTTY);
+    bool unicode = useUnicodeForHelp(effTTY);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
     string okMark = unicode ? "\u2713" : "yes:";
     string noMark = unicode ? "\u2717" : "no:";
 
-    string[] formatMarkBlock(string text, bool isOk) {
+    string[] formatMarkBlock(string text, bool isOk, bool faintBody = true) {
         string[] outL;
-        auto wrapped = wrapPlain(text, max(16, textW - 4));
+        auto wrapped = wrapKeepingCommands(text, max(16, textW - 4));
         foreach (i, ln; wrapped) {
-            string styled = styleStatusLine(ln, i == 0, isOk, unicode, color);
+            string styled = styleStatusLine(ln, i == 0, isOk, unicode, color, faintBody);
             outL ~= (i == 0 ? "  " : "    ") ~ styled;
         }
         return outL;
     }
 
     auto lines = appender!(string[])();
-    string head = cmdDisplay ~ (cmd.appVersion.length ? " " ~ cmd.appVersion : "") ~ " " ~ dash ~ " info";
-    if (color && head.startsWith(cmdDisplay))
-        head = sgrProgName ~ cmdDisplay ~ sgrReset ~ head[cmdDisplay.length .. $];
-    lines.put(head);
+    string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
+    string[] headArr = [cmdDisplay ~ verPart ~ " " ~ dash ~ " info"];
+    styleIdentityLines(headArr, cmdDisplay, verPart, color);
+    lines.put(headArr[0]);
     lines.put("");
     lines.put(styleLabel("Conformance:", color));
 
     bool freecliOk = conformsSet && conforms;
     lines.put(formatMarkBlock(
         freecliOk
-            ? okMark ~ " This app complies with the FreeCLI specification at https://freecli.org"
-            : noMark ~ " This app has not been checked against the FreeCLI specification",
+            ? okMark ~ " This app complies with the FreeCLI specification at https://freecli.org."
+            : noMark ~ " This app has not been checked against the FreeCLI specification.",
         freecliOk));
     lines.put(formatMarkBlock(
-        okMark ~ " This app uses the ProHelp system available at https://prohelp.freecli.org",
+        okMark ~ " This app uses the ProHelp system at https://prohelp.freecli.org.",
         true));
 
-    bool installed = probeRegistration().looksConfigured;
-    lines.put(formatMarkBlock(
-        installed
-            ? okMark ~ " ProHelp is installed: `help " ~ cmdDisplay ~ "` also works in this shell."
-            : noMark ~ " ProHelp is not installed. For a global `help` command, install ProHelp from https://prohelp.freecli.org",
-        installed));
+    auto probe = probeRegistration();
+    bool installed = probe.looksConfigured;
+    if (installed) {
+        lines.put(formatMarkBlock(
+            okMark ~ " Global `help` app is installed: `help " ~ cmdDisplay ~ " <topic>` works in this shell.",
+            true));
+    } else {
+        auto hint = globalHelpInstallHint(probe.onPath);
+        string tail = hint.isUrl
+            ? "Try installing from " ~ hint.target ~ " to use the global help system."
+            : "Try installing with `" ~ hint.target ~ "` to use the global help system.";
+        lines.put(formatMarkBlock(noMark ~ " `help` app is not installed. " ~ tail, false, false));
+    }
 
     lines.put("");
 
+    // Dim keys, full-contrast values (URLs underlined cyan). No globe emoji to keep blue free for apps.
     HelpRow[] aboutRows;
-    if (cmd.title.length && cmd.title != cmdDisplay)
-        aboutRows ~= HelpRow("Title", cmd.title, "plain");
+    if (cmd.title.length && cmd.title.toLower() != cmdDisplay.toLower())
+        aboutRows ~= HelpRow("Title", cmd.title, "dim", "plain");
     if (cmd.appVersion.length)
-        aboutRows ~= HelpRow("Version", cmd.appVersion, "plain");
+        aboutRows ~= HelpRow("Version", cmd.appVersion, "dim", "plain");
     if (cmd.copyright.length)
-        aboutRows ~= HelpRow("Copyright", cmd.copyright, "plain");
+        aboutRows ~= HelpRow("Copyright", cmd.copyright, "dim", "plain");
     if (cmd.license.length)
-        aboutRows ~= HelpRow("License", cmd.license, "plain");
+        aboutRows ~= HelpRow("License", cmd.license, "dim", "plain");
     if (cmd.docsUrl.length && !docsRepeatsRepo(cmd.docsUrl, cmd.homepage))
-        aboutRows ~= HelpRow("Docs", cmd.docsUrl, "plain");
+        aboutRows ~= HelpRow("Docs", cmd.docsUrl, "dim", "link");
     if (cmd.homepage.length)
-        aboutRows ~= HelpRow("Repository", cmd.homepage, "plain");
+        aboutRows ~= HelpRow("Repo", cmd.homepage, "dim", "link");
     if (cmd.issuesUrl.length)
-        aboutRows ~= HelpRow("Issues", cmd.issuesUrl, "plain");
+        aboutRows ~= HelpRow("Issues", cmd.issuesUrl, "dim", "link");
     if (cmd.issuesAiUrl.length)
-        aboutRows ~= HelpRow("Report UI", cmd.issuesAiUrl, "plain");
+        aboutRows ~= HelpRow("Report", cmd.issuesAiUrl, "dim", "link");
     string desc = localizedDescription(cmd, localeCode);
     if (desc.length)
-        aboutRows ~= HelpRow("Description", desc, "plain");
-    string locVal = (unicode && isTTY ? "\U0001F310 " : "") ~ (localeCode.length ? localeCode : "en");
-    aboutRows ~= HelpRow("Locale", locVal, "plain");
+        aboutRows ~= HelpRow("Description", desc, "dim", "plain");
+    aboutRows ~= HelpRow("Locale", localeCode.length ? localeCode : "en", "dim", "plain");
 
     int col = computeColumnWidth(aboutRows, textW);
     lines.put(styleLabel("About:", color));
@@ -1064,20 +1209,22 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
 string renderTopicPage(const Command cmd, const Section sec, string[] path,
         string invokedAs, string localeCode, int width, int height,
         bool isTTY, bool color, int page = 1) {
-    bool unicode = useUnicodeForHelp(isTTY);
+    bool effTTY = showTtyPrompts(isTTY);
+    bool unicode = useUnicodeForHelp(effTTY);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
     string pathLabel = path.length ? path.join(" ") : sec.name;
 
     string[] head;
-    string titleLine = cmdDisplay ~ (cmd.appVersion.length ? " " ~ cmd.appVersion : "")
-        ~ " " ~ dash ~ " " ~ pathLabel;
-    if (color && titleLine.startsWith(cmdDisplay))
-        titleLine = sgrProgName ~ cmdDisplay ~ sgrReset ~ titleLine[cmdDisplay.length .. $];
-    head ~= titleLine;
-    if (sec.summary.length)
-        head ~= wrapPlain(sec.summary, textW);
+    string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
+    string[] titleArr = [cmdDisplay ~ verPart ~ " " ~ dash ~ " " ~ pathLabel];
+    styleIdentityLines(titleArr, cmdDisplay, verPart, color);
+    head ~= titleArr[0];
+    if (sec.summary.length) {
+        foreach (ln; wrapKeepingCommands(sec.summary, textW))
+            head ~= styleInlineCommands(ln, color, false);
+    }
     head ~= "";
 
     HelpBlock[] blocks;
@@ -1089,27 +1236,37 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
                 b.lines ~= "";
                 continue;
             }
-            bool isCmdLine = trimmed.startsWith(cmd.name ~ " ") || trimmed.startsWith(cmdDisplay ~ " ")
-                || trimmed.startsWith("$ ");
             string lineText = rewriteCmdPrefix(trimmed, cmd.name, cmdDisplay);
             size_t lead = 0;
             while (lead < lineText.length && lineText[lead] == ' ') lead++;
             string leadPad = lineText[0 .. lead];
             string bodyPart = lineText[lead .. $];
+            // Only treat single-line command invocations (not multi-sentence prose) as command specs.
+            bool startsWithCmd = bodyPart.startsWith("$ ")
+                || bodyPart.startsWith(cmd.name ~ " ")
+                || bodyPart.startsWith(cmdDisplay ~ " ");
+            bool looksLikeProse = bodyPart.canFind(". ") || bodyPart.endsWith(".") || bodyPart.length > 120;
+            bool isCmdLine = startsWithCmd && (bodyPart.startsWith("$ ") || !looksLikeProse);
             int avail = max(12, textW - cast(int) lead);
-            auto wrapped = wrapPlain(bodyPart, avail);
-            foreach (i, wl; wrapped) {
-                if (i == 0 && isCmdLine)
-                    b.lines ~= leadPad ~ colorizeCommandSpec(wl, color);
-                else
-                    b.lines ~= leadPad ~ (i > 0 && isCmdLine ? "    " : "") ~ wl;
+            if (isCmdLine) {
+                int contAvail = max(12, avail - 4);
+                auto wrapped = wrapKeepingCommands(bodyPart, displayWidthPlain(bodyPart) > avail ? contAvail : avail);
+                foreach (i, wl; wrapped) {
+                    if (i == 0)
+                        b.lines ~= leadPad ~ colorizeCommandSpec(wl, color);
+                    else
+                        b.lines ~= leadPad ~ "    " ~ colorizeCommandArgsOnly(wl, color);
+                }
+            } else {
+                auto wrapped = wrapKeepingCommands(bodyPart, avail);
+                foreach (wl; wrapped)
+                    b.lines ~= leadPad ~ styleInlineCommands(wl, color, false);
             }
         }
         b.lines ~= "";
         blocks ~= b;
     }
 
-    // Pre-compute shared column width across subsections, options, examples on this page.
     HelpRow[] subRows;
     foreach (sub; sec.subsections)
         subRows ~= HelpRow(commandSignature(cmd, sub, "", unicode), sub.summary, "command");
@@ -1159,13 +1316,13 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
         return outL.join("\n") ~ "\n";
     }
 
-    auto det = detectionLines(cmdDisplay, textW, isTTY, unicode, color);
+    auto det = detectionLines(cmdDisplay, textW, effTTY, unicode, color);
 
     string[] full = head.dup;
     foreach (b; blocks)
         full ~= b.lines;
 
-    if (!isTTY) {
+    if (!effTTY) {
         while (full.length && full[$ - 1] == "")
             full.length -= 1;
         return full.join("\n") ~ "\n";
@@ -1190,7 +1347,7 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
             ? "Page " ~ n.to!string ~ "/" ~ total.to!string ~ ". Type `" ~ topicCmd ~ " " ~ (n + 1).to!string ~ "` to see the next page."
             : "Page " ~ n.to!string ~ "/" ~ total.to!string ~ " (last). Type `" ~ topicCmd ~ " 1` for the first page.";
         string[] f;
-        foreach (ln; wrapPlain(hint, textW))
+        foreach (ln; wrapKeepingCommands(hint, textW))
             f ~= styleFaintWithInlineCommands(ln, color);
         f ~= det;
         return f;
@@ -1214,11 +1371,10 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
     int total = cast(int) pages.length;
     foreach (idx, ref p; pages) {
         if (idx > 0) {
-            string ch = cmdDisplay ~ (cmd.appVersion.length ? " " ~ cmd.appVersion : "")
-                ~ " " ~ dash ~ " " ~ pathLabel ~ ", page " ~ (idx + 1).to!string ~ "/" ~ total.to!string;
-            if (color && ch.startsWith(cmdDisplay))
-                ch = sgrProgName ~ cmdDisplay ~ sgrReset ~ ch[cmdDisplay.length .. $];
-            p[0] = ch;
+            string[] ch = [cmdDisplay ~ verPart
+                ~ " " ~ dash ~ " " ~ pathLabel ~ ", page " ~ (idx + 1).to!string ~ "/" ~ total.to!string];
+            styleIdentityLines(ch, cmdDisplay, verPart, color);
+            p[0] = ch[0];
             p[1] = "";
         }
     }
@@ -1267,6 +1423,30 @@ unittest {
 }
 
 unittest {
+    // FORCE_COLOR overrides TERM=dumb; NO_COLOR overrides FORCE_COLOR.
+    environment["TERM"] = "dumb";
+    environment["FORCE_COLOR"] = "1";
+    environment.remove("NO_COLOR");
+    assert(shouldUseColor(false));
+    environment["NO_COLOR"] = "1";
+    assert(!shouldUseColor(true));
+    environment.remove("NO_COLOR");
+    environment.remove("FORCE_COLOR");
+    assert(!shouldUseColor(true));
+    environment.remove("TERM");
+}
+
+unittest {
+    // Backtick-protected wrap never splits a command across lines at width 50.
+    auto wrapped = wrapKeepingCommands("Type `prohelp -h` for usage, or `prohelp help topics` to browse.", 50);
+    foreach (ln; wrapped) {
+        size_t ticks = 0;
+        foreach (char c; ln) if (c == '`') ticks++;
+        assert(ticks % 2 == 0, "split backtick span in line: " ~ ln);
+    }
+}
+
+unittest {
     auto cmd = new Command();
     cmd.name = "dubx";
     cmd.title = "dubx";
@@ -1292,7 +1472,7 @@ unittest {
     auto c1 = new Section();
     c1.name = "build";
     c1.summary = "Build with redub or dub";
-    c1.content = "dubx build [args...]";
+    c1.content = "dubx build [args...] [--release]";
     cmds.subsections ~= c1;
 
     auto srch = new Section();
@@ -1302,22 +1482,58 @@ unittest {
 
     cmd.sections = [usage, cmds, srch];
 
-    // Welcome screen: no boxes, shows Quick start and Get help.
-    auto w = renderWelcome(cmd, "dubx", "en", 100, false, false);
-    assert(!w.canFind("\u250C") && !w.canFind("\u2502"), w);
-    assert(w.canFind("Welcome to dubx 0.6.0"), w);
-    assert(w.canFind("Quick start:"), w);
-    assert(w.canFind("dubx search yaml"), w);
-    assert(w.canFind("Get help:"), w);
-    assert(w.canFind("dubx help topics"), w);
+    // Welcome screen when global `help` IS installed.
+    environment["PROHELP_SIMULATE_HELP_APP"] = "1";
+    scope (exit) environment.remove("PROHELP_SIMULATE_HELP_APP");
+    auto wInstalled = renderWelcome(cmd, "dubx", "en", 100, true, false);
+    assert(!wInstalled.canFind("\u250C") && !wInstalled.canFind("\u2502"), wInstalled);
+    assert(!wInstalled.canFind("Welcome to"), wInstalled);
+    assert(wInstalled.canFind("dubx 0.6.0"), wInstalled);
+    assert(wInstalled.canFind("Routes verbs to redub"), wInstalled);
+    assert(wInstalled.canFind("Links:"), wInstalled);
+    assert(wInstalled.canFind("Repo"), wInstalled);
+    assert(!wInstalled.canFind("Quick start:"), wInstalled);
+    assert(!wInstalled.canFind("dubx search yaml"), wInstalled);
+    assert(wInstalled.canFind("Type `dubx -h` for usage details"), wInstalled);
+    assert(wInstalled.canFind("help dubx <topic>"), wInstalled);
+    assert(!wInstalled.canFind("app is not installed"), wInstalled);
 
-    // Landing page: no boxes, shows Usage + Commands + Topics pointer.
+    // Welcome screen when global `help` is NOT installed (TTY).
+    environment["PROHELP_SIMULATE_HELP_APP"] = "0";
+    auto wMissing = renderWelcome(cmd, "dubx", "en", 100, true, false);
+    assert(wMissing.canFind("Type `dubx -h` for usage details"), wMissing);
+    assert(wMissing.canFind("help dubx <topic>"), wMissing);
+    assert(wMissing.canFind("`help` app is not installed."), wMissing);
+    assert(wMissing.canFind("global") && wMissing.canFind("help system."), wMissing);
+
+    // Missing-help continuation lines never overflow textW.
+    auto wNarrow = renderWelcome(cmd, "dubx", "en", 50, true, false);
+    foreach (ln; wNarrow.split("\n"))
+        if (ln.canFind("global help"))
+            assert(displayWidthPlain(ln) <= 50, "line overflowed 50 cols: " ~ ln);
+
+    // Non-TTY welcome keeps `help dubx <topic>` and omits the TTY install nag.
+    auto wPipe = renderWelcome(cmd, "dubx", "en", 100, false, false);
+    assert(wPipe.canFind("help dubx <topic>"), wPipe);
+    assert(!wPipe.canFind("app is not installed"), wPipe);
+
+    // Color mode: bold neutral title, cyan commands/links, single-glyph red mark (no bold green).
+    auto wColor = renderWelcome(cmd, "dubx", "en", 100, true, true);
+    assert(wColor.canFind("\033[1mdubx\033[0m"), wColor);
+    assert(wColor.canFind("\033[1;36m"), wColor);
+    assert(wColor.canFind("\033[4;36m"), wColor);
+    assert(wColor.canFind("\033[31m\u2717\033[0m"), wColor);
+    assert(!wColor.canFind("\033[1;32m"), wColor);
+
+    // Landing page: compact command signature omits optional [--release] flag.
+    environment["PROHELP_SIMULATE_HELP_APP"] = "1";
     auto l = renderLanding(cmd, "dubx", "en", 100, 40, false, false, 1);
     assert(!l.canFind("\u250C") && !l.canFind("\u2502"), l);
     assert(l.canFind("For all help topics, type `dubx help topics`"), l);
     assert(l.canFind("Usage:"), l);
     assert(l.canFind("Commands (dubx help commands):"), l);
     assert(l.canFind("build [args...]"), l);
+    assert(!l.canFind("[--release]"), l);
 
     // Paging fallback when height is tight.
     foreach (i; 0 .. 12) {
@@ -1331,10 +1547,22 @@ unittest {
     auto p2 = renderLanding(cmd, "dubx", "en", 80, 14, true, false, 2);
     assert(p2.canFind("help, page 2/"), p2);
 
-    // Topics & Info pages.
+    // Topics & Info pages (no blue globe emoji; consistent Repo label; trailing periods).
     auto tp = renderTopics(cmd, "dubx", "en", 80, false, false);
-    assert(tp.canFind("usage") && tp.canFind("search") && tp.canFind("info"), tp);
-    auto inf = renderInfo(cmd, "dubx", "en", 80, false, false, true, true);
-    assert(inf.canFind("yes: This app complies with the FreeCLI specification"), inf);
+    assert(tp.canFind("usage") && tp.canFind("search") && tp.canFind("info") && tp.canFind("help/json"), tp);
+    auto inf = renderInfo(cmd, "dubx", "en", 80, true, false, true, true);
+    assert(inf.canFind("This app complies with the FreeCLI specification at https://freecli.org."), inf);
+    assert(!inf.canFind("\U0001F310"), inf);
+    assert(inf.canFind("Repo"), inf);
     assert(inf.canFind("BSL-1.0"), inf);
+    // Case-insensitive Title dedupe.
+    cmd.title = "Dubx";
+    auto inf2 = renderInfo(cmd, "dubx", "en", 80, false, false, true, true);
+    assert(!inf2.canFind("Title"), inf2);
+
+    // URL-mode missing-help line has no backticks around the URL.
+    auto urlLines = buildMissingHelpLines(InstallHint("https://prohelp.freecli.org", true), 88, true, true);
+    auto joined = urlLines.join(" ");
+    assert(!joined.canFind("`https://"), joined);
+    assert(joined.canFind("\033[4;36mhttps://prohelp.freecli.org\033[0m"), joined);
 }

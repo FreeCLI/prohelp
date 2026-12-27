@@ -4,6 +4,17 @@
 
 All notable changes to the Prohelp progressive command-line help project are documented here.
 
+== Unreleased
+
+=== Redesign: Neutral + Cyan Color Meaning System, Intro-Only Bare Run, Tour & Screenshots
+
+* Shifts ProHelp's color language to **Neutral Structure + Cyan Actions** (bold neutral titles/headings, normal prose & `About:` values, faint keys/descriptions, bold cyan commands, cyan flags, underlined cyan links, single-glyph `✓`/`✗` marks; removes the blue globe emoji from `help info`). Leaves Yellow, Blue, Magenta, and Green/Red prose free for apps.
+* Makes the bare-run welcome screen intro-only: title/version/summary, brief description (capped at 6 lines on TTY), standardized `Links:` (`Docs`, `Repo`, `Issues`, `Report`), `<cmd> -h`, always `help <cmd> <topic>`, and a colorized extra line when the global `help` app is missing or shadowed on Windows (`System32\help.exe`).
+* Replaces `where` / `command -v` subprocesses with a zero-subprocess, CWD-safe in-process `PATH` scanner and separates runnable install commands from URL hints (`InstallHint`).
+* Honors `LINES` alongside `COLUMNS` when piped, compacts optional `[--flag]` segments on the landing command list, protects backticked commands from splitting across line wraps, avoids highlighting prose paragraphs in `renderTopicPage`, and trims trailing sentence punctuation from underlined URLs.
+* Fixes `FORCE_COLOR=1` precedence over `TERM=dumb` (keeping `NO_COLOR` highest priority) and adds `PROHELP_FORCE_TTY=1` for faithful captures.
+* Adds `scripts/tour.ps1` (live ANSI tour) and `scripts/render-screenshots.mjs` (headless Dark & Light PNG renderer), with screenshots embedded in `README.md`, `README.adoc`, and Antora docs.
+
 == 2026-12-18
 
 === 0.8.0 — Unboxed Help Blocks, Bare-Run Welcome Screen, Help Colors, and Console-Safe Output

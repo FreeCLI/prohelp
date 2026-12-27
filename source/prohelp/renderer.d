@@ -40,7 +40,7 @@ public void getTerminalSize(out int width, out int height) {
     if (width <= 0) width = 80;
     if (height <= 0) height = 24;
 
-    // Not a terminal (piped or redirected): honor COLUMNS when it is set.
+    // Not a terminal (piped or redirected): honor COLUMNS and LINES when set.
     if (!isStdoutTTY()) {
         import std.process : environment;
         import std.conv : to;
@@ -49,6 +49,14 @@ public void getTerminalSize(out int width, out int height) {
             if (cols.length) {
                 int c = cols.to!int;
                 if (c > 0) width = c;
+            }
+        } catch (Exception) {
+        }
+        try {
+            auto lns = environment.get("LINES", "");
+            if (lns.length) {
+                int l = lns.to!int;
+                if (l > 0) height = l;
             }
         } catch (Exception) {
         }

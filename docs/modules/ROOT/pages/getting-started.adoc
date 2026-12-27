@@ -18,9 +18,21 @@ dub build -c executable
 [source,powershell]
 ----
 prohelp
-prohelp -help
+prohelp -h
+prohelp help topics
 prohelp -help/interact
 ----
+
+Run the live ANSI tour comparing legacy boxed help, 0.8.0, and the redesigned output in your own terminal:
+
+[source,powershell]
+----
+pwsh -File scripts/tour.ps1
+----
+
+image::prohelp-welcome-dark.png["ProHelp redesigned blank-run welcome screen showing installed and not-installed global help states"]
+
+image::prohelp-usage-dark.png["ProHelp usage landing page, topic directory, and conformance info page"]
 
 `-help/interact` opens a stack of topic windows. `-help/interactive` is the same view. `-help/pane` opens the single-pane viewer. See xref:windows.adoc[Topic windows].
 
