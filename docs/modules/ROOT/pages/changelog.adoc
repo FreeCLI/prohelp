@@ -8,6 +8,8 @@ All notable changes to the Prohelp progressive command-line help project are doc
 
 === Redesign: Neutral + Cyan Color Meaning System, Intro-Only Bare Run, Tour & Screenshots
 
+* Switches the missing-`help` notice glyph on bare-run welcome and landing/topic footers from terracotta `✗` to single-width wireframe `ⓘ` (U+24D8, `Emoji=No`, ASCII `info:`) in calm L4 mid-grey (`#8C97A7` dark / `#5F6B7A` light), keeping muted moss `✓` and terracotta `✗` under `Conformance:` in `help info`.
+
 * Replaces flat cyan/dim styling with a **5-tier white/grey neutral priority ladder** (L1 peak title → L2 headings/prose → L3 cool silver operands & primary cues → L4 mid slate row descriptions → L5 quiet grey metadata keys, version suffixes, dashes, backticks & footer chrome) and a **low-saturation analogous action family** (muted sage green commands → muted teal flags → muted slate-teal underlined links), with TrueColor Dark/Light detection (`PROHELP_THEME`, `COLORFGBG`) and a 16-color ANSI fallback (`PROHELP_COLOR_MODE=16`).
 * Replaces the stepped start marker with the single-width Consolas-native `֎` glyph (U+058E, ASCII fallback `::` via `PROHELP_ASCII=1`) as line 1 on TTY output across welcome, usage/landing (including continuation pages), topics, info, topic pages, and once at the top of `help all`; omitted on piped/non-TTY output.
 * Adds optional `icon`, `icon-glyph` (default single-width `◊` placeholder on TTY identity lines), and `background "#RRGGBB"` fields in `help.kdl` (plus `prohelp check` info/warning notes). Default themed TrueColor mode paints an optional output surface (`#0A0D12` dark / `#F8FAFC` light) handed back cleanly via `\033[K\033[0m`; `PROHELP_COLOR_MODE=16` (or `user16`) strictly respects the user's 16-color palette and background.

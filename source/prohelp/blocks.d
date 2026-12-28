@@ -735,9 +735,11 @@ private string ellChar(bool unicode) {
     return unicode ? "\u2026" : "...";
 }
 
+private enum StatusMarkKind { ok, err, info }
+
 private string[] buildMissingHelpLines(InstallHint hint, int textW, bool unicode, const HelpPalette p) {
-    string mark = unicode ? "\u2717" : "no:";
-    string hang = unicode ? "  " : "    ";
+    string mark = unicode ? "\u24D8" : "info:";
+    string hang = unicode ? "  " : "      ";
     int wrapW = max(16, textW - cast(int) hang.length);
     string tail = hint.isUrl
         ? "Try installing from " ~ hint.target ~ " to use the global help system."
@@ -745,7 +747,7 @@ private string[] buildMissingHelpLines(InstallHint hint, int textW, bool unicode
     string full = mark ~ " `help` app is not installed. " ~ tail;
     auto wrapped = wrapKeepingCommands(full, wrapW);
     foreach (idx, ref ln; wrapped) {
-        ln = styleStatusLine(ln, idx == 0, false, unicode, p, p.operand);
+        ln = styleStatusLine(ln, idx == 0, StatusMarkKind.info, unicode, p, p.operand);
         if (idx > 0)
             ln = hang ~ ln;
     }
@@ -769,17 +771,31 @@ private string[] detectionLines(string invokedAs, int textW, bool effTTY, bool u
     int wrapW = max(16, textW - cast(int) hang.length);
     auto wrapped = wrapKeepingCommands(text, wrapW);
     foreach (idx, ref ln; wrapped) {
-        ln = styleStatusLine(ln, idx == 0, true, unicode, p, p.muted);
+        ln = styleStatusLine(ln, idx == 0, StatusMarkKind.ok, unicode, p, p.muted);
         if (idx > 0)
             ln = hang ~ ln;
     }
     return wrapped;
 }
 
-private string styleStatusLine(string ln, bool firstLine, bool ok, bool unicode, const HelpPalette p, string bodySgr) {
+private string styleStatusLine(string ln, bool firstLine, StatusMarkKind kind, bool unicode, const HelpPalette p, string bodySgr) {
     if (!p.enabled) return ln;
-    string mark = ok ? (unicode ? "\u2713" : "yes:") : (unicode ? "\u2717" : "no:");
-    string markSgr = ok ? p.statusOk : p.statusErr;
+    string mark;
+    string markSgr;
+    final switch (kind) {
+        case StatusMarkKind.ok:
+            mark = unicode ? "\u2713" : "yes:";
+            markSgr = p.statusOk;
+            break;
+        case StatusMarkKind.err:
+            mark = unicode ? "\u2717" : "no:";
+            markSgr = p.statusErr;
+            break;
+        case StatusMarkKind.info:
+            mark = unicode ? "\u24D8" : "info:";
+            markSgr = p.secondary;
+            break;
+    }
     string rest = ln;
     string prefix = "";
     if (firstLine && ln.startsWith(mark)) {
@@ -1419,7 +1435,7 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
         string[] outL;
         auto wrapped = wrapKeepingCommands(text, max(16, textW - 4));
         foreach (i, ln; wrapped) {
-            string styled = styleStatusLine(ln, i == 0, isOk, unicode, p, bodySgr);
+            string styled = styleStatusLine(ln, i == 0, isOk ? StatusMarkKind.ok : StatusMarkKind.err, unicode, p, bodySgr);
             outL ~= (i == 0 ? "  " : "    ") ~ styled;
         }
         return outL;
@@ -1831,7 +1847,7 @@ unittest {
     assert(wColor.canFind("\033[1;32m"), wColor);
     assert(wColor.canFind("\033[36m"), wColor);
     assert(wColor.canFind("\033[4;36m"), wColor);
-    assert(wColor.canFind("\033[31m\u2717\033[0m"), wColor);
+    assert(wColor.canFind("\033[2m\u24D8\033[0m"), wColor);
 
     // Theme detection: explicit PROHELP_THEME and COLORFGBG.
     environment["PROHELP_THEME"] = "light";
@@ -1862,6 +1878,11 @@ unittest {
     assert(wDark.canFind("\033[1;38;2;130;191;158mdubx\033[0m"), wDark);
     assert(wDark.canFind("\033[38;2;112;174;178m-h\033[0m"), wDark);
     assert(wDark.canFind("\033[38;2;174;184;197m<topic>\033[0m"), wDark);
+    assert(wDark.canFind("\033[38;2;140;151;167m\u24D8\033[0m"), wDark);
+
+    // Conformance inside `help info` keeps muted terracotta `✗` when unchecked.
+    auto infUncheckedDark = renderInfo(cmd, "dubx", "en", 80, true, true, false, false);
+    assert(infUncheckedDark.canFind("\033[38;2;196;126;124m\u2717\033[0m"), infUncheckedDark);
 
     // Branded custom output surface & custom icon glyph.
     cmd.backgroundColor = "#0B120F";
@@ -1880,6 +1901,7 @@ unittest {
     assert(wLight.canFind("\033[1;38;2;45;117;82m"), wLight); // Forest sage cmd
     assert(wLight.canFind("\033[38;2;38;108;115m"), wLight);  // Deep teal flag
     assert(wLight.canFind("\033[4;38;2;46;98;126m"), wLight); // Steel-teal link
+    assert(wLight.canFind("\033[38;2;95;107;122m\u24D8\033[0m"), wLight); // Calm L4 info notice glyph
     environment.remove("PROHELP_THEME");
     environment["PROHELP_COLOR_MODE"] = "16";
     assert(!wColor.canFind("48;2;"), wColor);
@@ -1919,11 +1941,13 @@ unittest {
     auto inf2 = renderInfo(cmd, "dubx", "en", 80, false, false, true, true);
     assert(!inf2.canFind("Title"), inf2);
 
-    // URL-mode missing-help line has no backticks around the URL.
+    // URL-mode missing-help line has no backticks around the URL and uses `info:` in ASCII.
     auto urlLines = buildMissingHelpLines(InstallHint("https://prohelp.freecli.org", true), 88, true, true);
     auto joined = urlLines.join(" ");
     assert(!joined.canFind("`https://"), joined);
     assert(joined.canFind("\033[4;36mhttps://prohelp.freecli.org\033[0m"), joined);
+    auto asciiLines = buildMissingHelpLines(InstallHint("https://prohelp.freecli.org", true), 88, false, false);
+    assert(asciiLines.length > 0 && asciiLines[0].startsWith("info: "), asciiLines.join("\n"));
 
     // Start marker: single-width Consolas-native `֎`, ANSI-16 & TrueColor palettes, ASCII `::` fallback, TTY-only.
     environment.remove("PROHELP_FORCE_TTY");

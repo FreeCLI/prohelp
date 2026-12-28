@@ -479,7 +479,7 @@ function buildColorSystemBody(theme, mode) {
     ["Start marker", isLight ? "#266C73" : "#70AEB2", "Single Glyph", `${p.flag}֎${r}  ${p.muted}(ASCII: ::)${r}`, "Line 1 anchor separating TTY outputs in scrollback"],
     ["Output surface (bg)", isLight ? "#F8FAFC" : "#0A0D12", "Imposed Surface", `${p.muted}background "#RRGGBB"${r}`, "Handed back after output; off in user-16 mode"],
     ["Composed syntax", "3-class", "Sage + Silver + Teal", `${p.cmd}prohelp init${r} ${p.operand}[path]${r} ${p.flag}--name${r} ${p.operand}NAME${r}`, "Command, operand, and flag read as a family"],
-    ["Status glyph only", isLight ? "#347648 / #9E4240" : "#7EB88E / #C47E7C", "Moss / Terracotta", `${p.ok}✓${r} ${p.muted}installed${r}    ${p.err}✗${r} ${p.operand}not installed${r}`, "Color strictly on the single ✓ / ✗ glyph"],
+    ["Status & info glyphs", isLight ? "#347648 / #9E4240 / #5F6B7A" : "#7EB88E / #C47E7C / #8C97A7", "Moss / Terracotta / L4", `${p.ok}✓${r} ${p.muted}ok${r}  ${p.err}✗${r} ${p.operand}unverified${r}  ${p.secondary}ⓘ${r} ${p.operand}notice${r}`, "✓/✗ in help info; calm ⓘ for missing-help notice"],
   ];
   const trs = rows
     .map(

@@ -44,7 +44,7 @@ Core PATH commands: <4>
   view                      List every Registry PATH entry with its priority
   ...
 
-✗ ProHelp is not installed. For a global `help` command, install ProHelp from https://prohelp.freecli.org <5>
+ⓘ `help` app is not installed. Try installing from https://prohelp.freecli.org to use the global help system. <5>
 ----
 <1> Identity: name, the host's version (`withVersion`), description. Up to two lines; a longer description is cut with `…` and is in full in `help info` and in piped output. No copyright, alias, or URL lines.
 <2> The topics pointer, in the header, in Ryan's words. `<command>` is replaced by the name the program was run as. It stays in the header so a reader knows at once that there are other topics and that this page is one of them.
@@ -99,7 +99,7 @@ The marks are U+2713 and U+2717, not the emoji ✔️ and ❌: those are two col
 * Help invocation instructions — **no** `Quick start:` example list and **no** command table:
 ** Local help: ``Type `<cmd> -h` for usage details, or `<cmd> help topics` to browse all topics.``
 ** Global help (always shown): ``Or use `help <cmd> <topic>` (or `help <cmd>`) with the global `help` command.``
-** Missing global `help` notice (TTY only, when `help` is shadowed or not installed): ``✗ `help` app is not installed. Try installing with `<installCmd>` to use the global help system.`` (or `Try installing from <url>` without backticks when `prohelp` itself is not on `PATH`).
+** Missing global `help` notice (TTY only, when `help` is shadowed or not installed): ``ⓘ `help` app is not installed. Try installing with `<installCmd>` to use the global help system.`` (or `Try installing from <url>` without backticks when `prohelp` itself is not on `PATH`). The glyph is single-width `ⓘ` (U+24D8, `Emoji=No`, ASCII fallback `info:`) in calm L4 mid-grey; `help info` keeps `✓`/`✗` under `Conformance:`.
 
 Tools that prefer the full landing page on bare run set `bare "help"`.
 

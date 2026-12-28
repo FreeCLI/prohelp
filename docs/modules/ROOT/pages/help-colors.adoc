@@ -13,10 +13,10 @@ image::prohelp-color-system-light.png["ProHelp Color Meaning System roles and ap
 == Rules
 
 . *One role, one look.* Each kind of text has one semantic weight, neutral tier, or analogous accent.
-. *Color is decoration, never the only signal.* Every role is also distinguished by position, punctuation, or indentation: section labels sit alone on a line with a trailing colon, flags start with `-`, URLs are underlined, and `✓`/`✗` fall back to `yes:`/`no:`. With `NO_COLOR`, `TERM=dumb`, or piped output, the page reads identically.
+. *Color is decoration, never the only signal.* Every role is also distinguished by position, punctuation, or indentation: section labels sit alone on a line with a trailing colon, flags start with `-`, URLs are underlined, `✓`/`✗` fall back to `yes:`/`no:`, and `ⓘ` falls back to `info:`. With `NO_COLOR`, `TERM=dumb`, or piped output, the page reads identically.
 . *5-tier neutral priority layering.* Title (`L1`) anchors the screen, headings and body prose (`L2`) carry reading content, operands and primary cues (`L3`) bridge syntax and guidance, row descriptions and conformance notes (`L4`) step back, and metadata keys, version suffixes, dashes, backticks, and footer chrome (`L5`) sit quietly in the background.
 . *Low-saturation analogous action family.* Commands (muted sage green), flags (muted teal), and links (muted slate-teal) sit next to each other on the color wheel so related clickable/typeable tokens read as a cohesive family without overpowering terminal content.
-. *Single-glyph status marks only.* `✓` (muted moss green) and `✗` (muted terracotta rose) color only the one glyph — never full lines of prose.
+. *Single-glyph status and notice marks only.* `✓` (muted moss green) and `✗` (muted terracotta rose) mark `help info` conformance results; calm `ⓘ` (U+24D8, `Emoji=No`, L4 mid-grey) marks missing-`help` notices on welcome and landing/topic footers — never full lines of prose.
 . *Adaptive TrueColor + Branded Output Surface vs. User-16 Mode.* By default (**themed mode**), ProHelp emits 24-bit RGB palettes tuned for Dark and Light themes (`PROHELP_THEME=dark|light`, or auto-detected via `COLORFGBG`) and paints an optional output surface background (default `#0A0D12` dark / `#F8FAFC` light, or `background "#RRGGBB"` in `help.kdl`), handed cleanly back to the terminal with `\033[K\033[0m` on every line. Set `PROHELP_COLOR_MODE=16` (or `user16`) to use the separate 16-color ANSI mode that strictly respects the user's terminal palette and background (`1;32` green commands, `36` cyan/teal flags, `4;36` underlined cyan/teal links).
 . *Precedence.* `NO_COLOR` (off) > `FORCE_COLOR` / `CLICOLOR_FORCE` (on) > `TERM=dumb` (off) > TTY detection.
 
@@ -98,11 +98,11 @@ image::prohelp-color-system-light.png["ProHelp Color Meaning System roles and ap
 |`#0A0D12`
 |`#F8FAFC`
 
-|Status glyph only
-|`✓` and `✗` (ASCII: `yes:` / `no:`)
-|muted moss / terracotta on the single glyph only
-|`#7EB88E` / `#C47E7C`
-|`#347648` / `#9E4240`
+|Status & info glyphs
+|`✓`, `✗` (ASCII: `yes:` / `no:`), and `ⓘ` (ASCII: `info:`)
+|muted moss / terracotta in `help info`; calm L4 mid-grey `ⓘ` for missing-`help` notice
+|`#7EB88E` / `#C47E7C` / `#8C97A7`
+|`#347648` / `#9E4240` / `#5F6B7A`
 |===
 
 == Hues left free for apps
