@@ -45,7 +45,8 @@ jobs:
           if [ -f prohelp.exe ]; then BIN=./prohelp.exe; else BIN=./prohelp; fi
           "$BIN" --version
           bare_out=$("$BIN")
-          echo "$bare_out" | grep -q "Welcome to"
+          echo "$bare_out" | grep -q "prohelp "
+          echo "$bare_out" | grep -q "help topics"
           box_tl=$(printf '\xe2\x94\x8c')
           box_v=$(printf '\xe2\x94\x82')
           if echo "$bare_out" | grep -qE "[$box_tl$box_v]"; then
