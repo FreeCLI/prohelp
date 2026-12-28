@@ -3,6 +3,7 @@ module prohelp.jsonhelp;
 import std.algorithm : canFind, count;
 import std.array;
 import std.string;
+import prohelp.compatibility;
 import prohelp.parser;
 
 /**
@@ -44,7 +45,51 @@ string renderHelpJson(Command cmd, string[] path, string localeCode) {
     putField(buf, "homepage", cmd.homepage, false);
     putField(buf, "docs", cmd.docsUrl, false);
     putField(buf, "issues", cmd.issuesUrl, false);
-    putField(buf, "locale", localeCode.length ? localeCode : "en", false);
+    buf.put(",\"locale\":");
+    putString(buf, localeCode.length ? localeCode : "en");
+    buf.put(",\"specs\":[");
+    foreach (idx, sc; cmd.specs) {
+        if (idx > 0)
+            buf.put(",");
+        auto info = lookupSpecMatrix(sc.name, sc.version_);
+        buf.put("{");
+        putField(buf, "name", info.canonicalName, true);
+        putField(buf, "version", sc.version_, false);
+        putField(buf, "profile", sc.profile.length ? sc.profile : "universal", false);
+        putField(buf, "title", info.title, false);
+        buf.put(",\"derived_shells\":[");
+        foreach (sIdx, row; info.derivedShells) {
+            if (sIdx > 0)
+                buf.put(",");
+            buf.put("{");
+            putField(buf, "target", row.target, true);
+            putField(buf, "status", row.status, false);
+            putField(buf, "notes", row.notes, false);
+            buf.put("}");
+        }
+        buf.put("]}");
+    }
+    buf.put("]");
+    auto envReport = evaluateEnvironmentCompatibility(cmd.specs, detectCurrentShellEnv());
+    buf.put(",\"environment\":{");
+    putField(buf, "shell", envReport.env.shell, true);
+    putField(buf, "terminal", envReport.env.terminal, false);
+    string statusKey = envReport.status == EnvCompatStatus.fullySupported ? "fully-supported"
+        : (envReport.status == EnvCompatStatus.supportedWithCaveats ? "supported-with-caveats" : "incompatible");
+    putField(buf, "status", statusKey, false);
+    buf.put(",\"findings\":[");
+    foreach (fIdx, f; envReport.findings) {
+        if (fIdx > 0)
+            buf.put(",");
+        buf.put("{");
+        string fSev = f.severity == EnvCompatStatus.incompatible ? "incompatible" : "caveat";
+        putField(buf, "severity", fSev, true);
+        putField(buf, "spec", f.specRef, false);
+        putField(buf, "message", f.message, false);
+        putField(buf, "remediation", f.remediation, false);
+        buf.put("}");
+    }
+    buf.put("]}");
     if (cmd.iconPath.length || cmd.iconFromExe.length || cmd.iconGlyph.length) {
         buf.put(",\"icon\":{");
         bool firstIcon = true;
@@ -186,4 +231,9 @@ unittest {
     cmd.iconPath = "assets/icon/app.svg";
     auto withPathIcon = renderHelpJson(cmd, [], "en");
     assert(withPathIcon.canFind("\"icon\":{\"path\":\"assets/icon/app.svg\"}"), withPathIcon);
+    cmd.specs = [SpecClaim("basic", "1.0.0"), SpecClaim("extended", "1.0.0")];
+    auto withSpecs = renderHelpJson(cmd, [], "en");
+    assert(withSpecs.canFind("\"specs\":[{\"name\":\"basic\",\"version\":\"1.0.0\""), withSpecs);
+    assert(withSpecs.canFind("\"derived_shells\":["), withSpecs);
+    assert(withSpecs.canFind("\"environment\":{\"shell\":"), withSpecs);
 }

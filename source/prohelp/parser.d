@@ -108,6 +108,12 @@ public struct UsageRow {
     string summary;
 }
 
+public struct SpecClaim {
+    string name;
+    string version_;
+    string profile = "universal";
+}
+
 public class Command {
     string name;           // binary / invocation name
     string title;          // full application name (optional; defaults to name)
@@ -126,6 +132,7 @@ public class Command {
     string iconGlyph;      // optional single-width terminal icon glyph override (`icon-glyph`)
     string backgroundColor;// optional #RRGGBB output surface background (`background "#0A0D12"`)
     UsageRow[] usageLines; // optional root `usage` rows
+    SpecClaim[] specs;     // declared FreeCLI spec conformance claims (`spec "basic" "1.0.0"`)
     /// Version of the consuming program. Set by the host at build time
     /// (`InterceptConfig.withVersion(import("VERSION"))`), never authored in the schema.
     string appVersion;
@@ -381,6 +388,26 @@ private Command parseHelpRoot(SchemaNode[] nodes, SchemaSyntax syntax, string so
         } else if (child.name == "usage") {
             if (child.hasStr(0))
                 cmd.usageLines ~= UsageRow(child.str(0), child.hasStr(1) ? child.str(1) : "");
+        } else if (child.name == "spec") {
+            SpecClaim sc;
+            if (child.hasStr(0))
+                sc.name = child.str(0).strip().toLower();
+            if (child.hasStr(1))
+                sc.version_ = child.str(1).strip();
+            if (child.hasStr(2))
+                sc.profile = child.str(2).strip().toLower();
+            foreach (prop; child.props) {
+                if (prop.name == "name" && prop.value.isString)
+                    sc.name = prop.value.text.strip().toLower();
+                else if (prop.name == "version" && prop.value.isString)
+                    sc.version_ = prop.value.text.strip();
+                else if (prop.name == "profile" && prop.value.isString)
+                    sc.profile = prop.value.text.strip().toLower();
+            }
+            if (!sc.profile.length)
+                sc.profile = "universal";
+            if (sc.name.length)
+                cmd.specs ~= sc;
         } else if (child.name == "locale") {
             parseLocale(child, cmd);
         } else if (child.name == topicName) {

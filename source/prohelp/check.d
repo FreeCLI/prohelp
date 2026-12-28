@@ -129,6 +129,8 @@ void checkCommand(ref CheckReport report, Command cmd) {
         add(report, FindingLevel.warning, "command",
             "no topics — readers cannot drill into help");
 
+    checkSpecClaims(report, cmd);
+
     foreach (sec; cmd.sections)
         if (sec.name == "start")
             add(report, FindingLevel.warning, "topic 'start'",
@@ -160,6 +162,24 @@ void checkCommand(ref CheckReport report, Command cmd) {
         walkSection(report, sec, sec.name, 1);
 
     checkOptionSyntax(report, cmd);
+}
+
+void checkSpecClaims(ref CheckReport report, Command cmd) {
+    static immutable knownSpecs = ["basic", "extended", "frontier", "shims", "service"];
+    foreach (sc; cmd.specs) {
+        auto low = sc.name.strip().toLower();
+        if (low == "sos") {
+            add(report, FindingLevel.warning, "spec '" ~ sc.name ~ "'",
+                "deprecated spec name 'sos'; use 'basic' (FreeCLI Basic)");
+        } else if (!knownSpecs.canFind(low)) {
+            add(report, FindingLevel.warning, "spec '" ~ sc.name ~ "'",
+                "unknown FreeCLI spec '" ~ sc.name ~ "' (expected: basic, extended, frontier, shims, service)");
+        }
+        if (!sc.version_.strip().length) {
+            add(report, FindingLevel.error, "spec '" ~ sc.name ~ "'",
+                "spec version is empty (e.g. spec \"basic\" \"1.0.0\")");
+        }
+    }
 }
 
 /// NS-15 (2026-12-12): declared option spellings, bundle collisions, and example tokens.
@@ -371,4 +391,21 @@ unittest {
     assert(report.warnings > 0);
     assert(report.passed(false));
     assert(!report.passed(true));
+}
+
+unittest {
+    auto cmd = new Command();
+    cmd.name = "demo";
+    cmd.specs = [
+        SpecClaim("sos", "1.0.0"),
+        SpecClaim("unknown", "1.0.0"),
+        SpecClaim("basic", "")
+    ];
+    CheckReport report;
+    checkSpecClaims(report, cmd);
+    assert(report.errors == 1);
+    assert(report.warnings == 2);
+    assert(report.findings.any!(f => f.message.canFind("deprecated spec name 'sos'")));
+    assert(report.findings.any!(f => f.message.canFind("unknown FreeCLI spec")));
+    assert(report.findings.any!(f => f.message.canFind("spec version is empty")));
 }

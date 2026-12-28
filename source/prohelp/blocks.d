@@ -32,6 +32,7 @@ import std.string : indexOf, join, replace, strip, toLower, toUpper;
 import std.uni : isWhite;
 import std.utf : decode, stride;
 
+import prohelp.compatibility;
 import prohelp.parser;
 import prohelp.registration : InstallHint, globalHelpInstallHint, hasGlobalHelpApp, probeRegistration, prohelpOnPath;
 import prohelp.renderer : docsRepeatsRepo, getTerminalSize, isStdoutTTY;
@@ -1132,7 +1133,7 @@ private void styleIdentityLines(ref string[] lines, string titlePart, string met
 /// Intro-only: brief description, links, and help invocation instructions.
 /// Never dumps usage details or command tables.
 string renderWelcome(const Command cmd, string invokedAs, string localeCode,
-        int width, bool isTTY, bool color) {
+        int width, bool isTTY, bool color, const EnvCompatReport* envOverride = null) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
     auto p = resolvePalette(color, cmd.backgroundColor);
@@ -1214,6 +1215,24 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
         auto probe = probeRegistration();
         if (!probe.looksConfigured)
             lines.put(buildMissingHelpLines(globalHelpInstallHint(probe.onPath), textW, unicode, p));
+
+        // Surface individual environment incompatibilities ONLY when detected.
+        auto envReport = envOverride !is null
+            ? *envOverride
+            : evaluateEnvironmentCompatibility(cmd.specs, detectCurrentShellEnv());
+        if (envReport.status == EnvCompatStatus.incompatible) {
+            string infoMark = unicode ? "\u24D8" : "info:";
+            foreach (f; envReport.findings) {
+                if (f.severity != EnvCompatStatus.incompatible)
+                    continue;
+                string line = infoMark ~ " Environment incompatibility (" ~ f.specRef ~ "): "
+                    ~ f.message ~ " See `" ~ cmdDisplay ~ " help compatibility`.";
+                auto wrapped = wrapKeepingCommands(line, max(16, textW));
+                foreach (idx, ref ln; wrapped)
+                    ln = styleStatusLine(ln, idx == 0, StatusMarkKind.info, unicode, p, p.operand);
+                lines.put(wrapped);
+            }
+        }
     }
 
     return formatScreenOutput(lines.data, effTTY, p);
@@ -1426,7 +1445,8 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
 
 /// `<cmd> help info`: conformance, ProHelp status, and project metadata.
 string renderInfo(const Command cmd, string invokedAs, string localeCode,
-        int width, bool isTTY, bool color, bool conformsSet, bool conforms, bool emitStartMarker = true) {
+        int width, bool isTTY, bool color, bool conformsSet, bool conforms,
+        bool emitStartMarker = true, const EnvCompatReport* envOverride = null) {
     bool effTTY = showTtyPrompts(isTTY);
     bool unicode = useUnicodeForHelp(effTTY);
     auto p = resolvePalette(color, cmd.backgroundColor);
@@ -1457,12 +1477,32 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
     lines.put("");
     lines.put(styleLabel("Conformance:", p));
 
-    bool freecliOk = conformsSet && conforms;
-    lines.put(formatMarkBlock(
-        freecliOk
-            ? okMark ~ " This app complies with the FreeCLI specification at https://freecli.org."
-            : noMark ~ " This app has not been checked against the FreeCLI specification.",
-        freecliOk, p.secondary));
+    bool freecliOk = (conformsSet && conforms) || cmd.specs.length > 0;
+    if (cmd.specs.length > 0) {
+        foreach (sc; cmd.specs) {
+            auto info = lookupSpecMatrix(sc.name, sc.version_);
+            string label = okMark ~ " " ~ info.title
+                ~ (sc.version_.length ? (" " ~ sc.version_) : "")
+                ~ ((sc.profile.length && sc.profile != "universal") ? (" (profile: " ~ sc.profile ~ ")") : "");
+            if (info.shortCode.length)
+                label ~= " [" ~ info.shortCode ~ "]";
+            lines.put(formatMarkBlock(label, true, p.secondary));
+            if (info.derivedShells.length) {
+                HelpRow[] sRows;
+                foreach (sr; info.derivedShells)
+                    sRows ~= HelpRow("  " ~ sr.target, sr.status ~ " - " ~ sr.notes, "dim", "dim");
+                int sCol = computeColumnWidth(sRows, max(20, textW - 2));
+                foreach (ln; formatRows(sRows, max(20, textW - 2), sCol, p))
+                    lines.put("  " ~ ln);
+            }
+        }
+    } else {
+        lines.put(formatMarkBlock(
+            freecliOk
+                ? okMark ~ " This app complies with the FreeCLI specification at https://freecli.org."
+                : noMark ~ " This app has not been checked against the FreeCLI specification.",
+            freecliOk, p.secondary));
+    }
     lines.put(formatMarkBlock(
         okMark ~ " This app uses the ProHelp system at https://prohelp.freecli.org.",
         true, p.secondary));
@@ -1485,6 +1525,35 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
                 : "Try installing with `" ~ hint.target ~ "` to use the global help system.";
             lines.put(formatMarkBlock(noMark ~ " `help` app is not installed. " ~ tail, false, p.operand));
         }
+    }
+
+    auto envReport = envOverride !is null
+        ? *envOverride
+        : evaluateEnvironmentCompatibility(cmd.specs, detectCurrentShellEnv());
+    lines.put("");
+    lines.put(styleLabel("Current Environment:", p));
+    HelpRow[] envRows;
+    envRows ~= HelpRow("Shell", envReport.env.shell, "dim", "plain");
+    envRows ~= HelpRow("Terminal", envReport.env.terminal, "dim", "plain");
+    int envCol = computeColumnWidth(envRows, textW);
+    lines.put(formatRows(envRows, textW, envCol, p));
+    string infoMark = unicode ? "\u24D8" : "info:";
+    if (envReport.status == EnvCompatStatus.fullySupported) {
+        lines.put(formatMarkBlock(okMark ~ " Fully supported in this environment.", true, p.secondary));
+    } else if (envReport.status == EnvCompatStatus.supportedWithCaveats) {
+        lines.put(formatMarkBlock(infoMark ~ " Supported with caveats in this environment.", true, p.secondary));
+    } else {
+        lines.put(formatMarkBlock(noMark ~ " Incompatibility detected in this environment.", false, p.operand));
+    }
+    foreach (f; envReport.findings) {
+        string fm = f.severity == EnvCompatStatus.incompatible ? noMark : infoMark;
+        string fl = fm ~ " " ~ f.specRef ~ ": " ~ f.message;
+        if (f.remediation.length)
+            fl ~= " " ~ f.remediation;
+        auto wrapped = wrapKeepingCommands(fl, max(16, textW - 2));
+        StatusMarkKind mk = f.severity == EnvCompatStatus.incompatible ? StatusMarkKind.err : StatusMarkKind.info;
+        foreach (i, ln; wrapped)
+            lines.put("  " ~ styleStatusLine(ln, i == 0, mk, unicode, p, p.muted));
     }
 
     lines.put("");
@@ -2015,4 +2084,53 @@ unittest {
     foreach (ln; allLines)
         if (ln.canFind("\u058D")) markerCount++;
     assert(markerCount == 1, "expected exactly 1 start marker in renderAll");
+}
+
+unittest {
+    // Spec claims render itemized shell matrices in `help info`, and `renderWelcome`
+    // stays silent unless an actual environment incompatibility is detected.
+    auto cmd = new Command();
+    cmd.name = "sample";
+    cmd.title = "Sample CLI";
+    cmd.appVersion = "1.0.0";
+    cmd.summary = "Demo app";
+    cmd.specs = [SpecClaim("basic", "1.0.0"), SpecClaim("extended", "1.0.0")];
+
+    EnvCompatReport cleanRep;
+    cleanRep.env.shell = "plush";
+    cleanRep.env.terminal = "windows-terminal";
+    cleanRep.status = EnvCompatStatus.fullySupported;
+
+    environment["PROHELP_SIMULATE_HELP_APP"] = "1";
+    scope (exit) environment.remove("PROHELP_SIMULATE_HELP_APP");
+
+    auto wClean = renderWelcome(cmd, "sample", "en", 100, true, false, &cleanRep);
+    assert(!wClean.canFind("Environment incompatibility"), wClean);
+
+    EnvCompatReport caveatRep;
+    caveatRep.env.shell = "pwsh";
+    caveatRep.env.terminal = "windows-terminal";
+    caveatRep.status = EnvCompatStatus.supportedWithCaveats;
+    caveatRep.findings = [EnvFinding(EnvCompatStatus.supportedWithCaveats, "Extended 1.0.0", "Fallback active.", "")];
+
+    auto wCaveat = renderWelcome(cmd, "sample", "en", 100, true, false, &caveatRep);
+    assert(!wCaveat.canFind("Environment incompatibility"), wCaveat);
+
+    EnvCompatReport badRep;
+    badRep.env.shell = "git-bash";
+    badRep.env.terminal = "mintty";
+    badRep.status = EnvCompatStatus.incompatible;
+    badRep.findings = [EnvFinding(EnvCompatStatus.incompatible, "Basic / NS-15", "Path conversion enabled.", "Set MSYS_NO_PATHCONV=1.")];
+
+    auto wBad = renderWelcome(cmd, "sample", "en", 100, true, false, &badRep);
+    assert(wBad.canFind("Environment incompatibility (Basic / NS-15)"), wBad);
+    assert(wBad.canFind("sample help compatibility"), wBad);
+
+    auto info = renderInfo(cmd, "sample", "en", 100, false, false, true, true, true, &cleanRep);
+    assert(info.canFind("FreeCLI Basic 1.0.0 [FC-B]"), info);
+    assert(info.canFind("FreeCLI Extended 1.0.0 [FC-E]"), info);
+    assert(info.canFind("bash 5.x"), info);
+    assert(info.canFind("FREECLI_UI_PROTOCOL=1"), info);
+    assert(info.canFind("Current Environment:"), info);
+    assert(info.canFind("Fully supported in this environment."), info);
 }

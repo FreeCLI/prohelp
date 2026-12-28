@@ -4,7 +4,15 @@
 
 All notable changes to the Prohelp progressive command-line help project are documented here.
 
-== Unreleased
+== 2026-12-27
+
+=== 0.9.0 — Tiered FreeCLI spec claims, shell compatibility matrices, and dynamic environment audit
+
+* Adds `spec "<name>" "<version>" [profile="..."]` to `help.kdl` schemas (`parser.d`), with `prohelp check` validation (`check.d`, warning on deprecated `sos` spelling in favor of `basic` and unknown spec names, erroring on empty version).
+* Adds canonical FreeCLI tiered spec matrix registry (`basic` 1.0.0, `extended` 1.0.0, `frontier` 0.1.0, `shims` 1.0.0, `service` 1.0.0) and dynamic shell/terminal environment detection (`compatibility.d`: `detectCurrentShellEnv`, `evaluateEnvironmentCompatibility`).
+* Renders declared specs with itemized derived shell/terminal tables and a `Current Environment:` audit in `help info`, prepends the matrix and live environment summary to `help compatibility` (CH-28), and includes `"specs"` and `"environment"` in `--help/json`.
+* Bare-run welcome screens stay quiet when the active environment is fully supported or only has upper-tier fallbacks, surfacing individual incompatibility lines only when an actual incompatibility is detected.
+* Declares `spec "basic" "1.0.0"` and `spec "extended" "1.0.0"` in ProHelp's own `help.kdl` and `embed/help.kdl`.
 
 === Redesign: Neutral + Cyan Color Meaning System, Intro-Only Bare Run, Tour & Screenshots
 
