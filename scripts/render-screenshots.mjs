@@ -467,7 +467,7 @@ function buildColorSystemBody(theme, mode) {
   const r = "\x1b[0m";
   const sep = `  ${p.muted}·${r}  `;
   const rows = [
-    ["L1 · Title / App name", isLight ? "#11161D" : "#F2F5F8", "Peak Bold", `${p.flag}◊${r} ${p.title}ProHelp${r} ${p.muted}0.8.0${r}`, "App icon placeholder (◊) + highest priority anchor"],
+    ["L1 · Title / App name", isLight ? "#11161D" : "#F2F5F8", "Peak Bold", `${p.flag}֍${r} ${p.title}ProHelp${r} ${p.muted}0.8.0${r}`, "Eternity sign (֍) + optional app icon + peak title"],
     ["L2 · Section heading", isLight ? "#242B34" : "#D6DDE5", "Primary Bold", `${p.label}Commands:${r}${sep}${p.label}Links:${r}${sep}${p.label}Usage:${r}`, "Own line + colon; structural divider"],
     ["L2 · Prose & values", isLight ? "#2D353F" : "#CFD6DE", "Primary Ink", `${p.prose}Schema-driven progressive help for CLI apps.${r}`, "Intro copy, tagline, and About values"],
     ["L3 · Operands & cues", isLight ? "#46505D" : "#AEB8C5", "Cool Silver", `${p.operand}<command>${r}${sep}${p.operand}[path]${r}${sep}${p.operand}NAME${r}`, "Substituted args & primary help cues"],
@@ -476,7 +476,7 @@ function buildColorSystemBody(theme, mode) {
     ["Command / verb", isLight ? "#2D7552" : "#82BF9E", "Muted Sage Bold", `${p.cmd}prohelp help${r}${sep}${p.cmd}help tar extract${r}`, "Primary interactive action (analogous green)"],
     ["Flag / option", isLight ? "#266C73" : "#70AEB2", "Muted Teal", `${p.flag}--strict${r}${sep}${p.flag}--name${r}${sep}${p.flag}-h${r}`, "Related modifier (green-blue neighbor)"],
     ["Link / URL", isLight ? "#2E627E" : "#76A6BD", "Slate-Teal Underline", `${p.link}https://prohelp.freecli.org${r}`, "External target (cool teal-blue neighbor)"],
-    ["Start marker", isLight ? "#266C73" : "#70AEB2", "Single Glyph", `${p.flag}֎${r}  ${p.muted}(ASCII: ::)${r}`, "Line 1 anchor separating TTY outputs in scrollback"],
+    ["Start marker", isLight ? "#266C73" : "#70AEB2", "Single Glyph", `${p.flag}֍${r}  ${p.muted}(ASCII: ::)${r}`, "Always first before optional icon/name (blank line 1)"],
     ["Output surface (bg)", isLight ? "#F8FAFC" : "#0A0D12", "Imposed Surface", `${p.muted}background "#RRGGBB"${r}`, "Handed back after output; off in user-16 mode"],
     ["Composed syntax", "3-class", "Sage + Silver + Teal", `${p.cmd}prohelp init${r} ${p.operand}[path]${r} ${p.flag}--name${r} ${p.operand}NAME${r}`, "Command, operand, and flag read as a family"],
     ["Status & info glyphs", isLight ? "#347648 / #9E4240 / #5F6B7A" : "#7EB88E / #C47E7C / #8C97A7", "Moss / Terracotta / L4", `${p.ok}✓${r} ${p.muted}ok${r}  ${p.err}✗${r} ${p.operand}unverified${r}  ${p.secondary}ⓘ${r} ${p.operand}notice${r}`, "✓/✗ in help info; calm ⓘ for missing-help notice"],

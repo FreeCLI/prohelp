@@ -8,6 +8,7 @@ All notable changes to the Prohelp progressive command-line help project are doc
 
 === Redesign: Neutral + Cyan Color Meaning System, Intro-Only Bare Run, Tour & Screenshots
 
+* Switches TTY framing to an unpainted blank line 1 followed by the right-facing Armenian eternity sign `֍` (`U+058D`, ASCII `::`) inline before optional icon and app name. Removes the `◊` diamond placeholder when no icon is declared, adds `icon from-exe="..." resource-index=0` to `help.kdl` and `-help/json` so companion CLIs can reference a GUI executable's icon without embedding `.ico`, ships ProHelp's own `assets/icon/app.svg`, and removes hanging indents from wrapped `ⓘ`/status notice lines so continuation lines align flush left.
 * Switches the missing-`help` notice glyph on bare-run welcome and landing/topic footers from terracotta `✗` to single-width wireframe `ⓘ` (U+24D8, `Emoji=No`, ASCII `info:`) in calm L4 mid-grey (`#8C97A7` dark / `#5F6B7A` light), keeping muted moss `✓` and terracotta `✗` under `Conformance:` in `help info`.
 
 * Replaces flat cyan/dim styling with a **5-tier white/grey neutral priority ladder** (L1 peak title → L2 headings/prose → L3 cool silver operands & primary cues → L4 mid slate row descriptions → L5 quiet grey metadata keys, version suffixes, dashes, backticks & footer chrome) and a **low-saturation analogous action family** (muted sage green commands → muted teal flags → muted slate-teal underlined links), with TrueColor Dark/Light detection (`PROHELP_THEME`, `COLORFGBG`) and a 16-color ANSI fallback (`PROHELP_COLOR_MODE=16`).

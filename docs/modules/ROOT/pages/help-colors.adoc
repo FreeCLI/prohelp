@@ -81,16 +81,16 @@ image::prohelp-color-system-light.png["ProHelp Color Meaning System roles and ap
 |`#2E627E`
 
 |Start marker
-|`֎` (ASCII: `::`)
-|single-width teal glyph (TTY line 1 only)
+|`֍` (U+058D, ASCII: `::`)
+|single-width teal glyph before optional icon/name (after blank line 1 on TTY)
 |`#70AEB2`
 |`#266C73`
 
 |App icon slot
-|`◊` placeholder (or `icon-glyph`)
-|single-width icon before app name (TTY only)
-|`#70AEB2` / `#82BF9E`
-|`#266C73` / `#2D7552`
+|`icon-glyph` (or omitted when unset)
+|single-width icon after `֍` and before app name (no placeholder diamond)
+|`#82BF9E`
+|`#2D7552`
 
 |Output surface (`bg`)
 |`background "#RRGGBB"`

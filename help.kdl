@@ -7,6 +7,7 @@ command "prohelp" {
     issues "https://github.com/FreeCLI/prohelp/issues"
     copyright "Copyright (c) FreeCLI"
     license "LicenseRef-PCDL"
+    icon "assets/icon/app.svg"
     usage "prohelp <command> [args...]" "Run an authoring or wrapper command"
     usage "prohelp [help.kdl] --help [topic]" "Preview or inspect a help schema"
     usage "prohelp --as-help <command>" "Show PATH help for a command"
@@ -78,8 +79,10 @@ command "prohelp" {
               name (binary), title (full app name), summary, description,
               homepage, docs, issues, issues-ai (optional AI report UI),
               bare ("welcome" | "help" | "acts"), copyright, license,
-              icon ("assets/icon/app.svg"), icon-glyph (single-width fallback glyph; default `◊`),
+              icon ("assets/icon/app.svg"), icon from-exe="../App.exe" resource-index=0 (reference another executable's icon without embedding .ico in the CLI binary),
+              icon-glyph (optional single-width classic-TTY glyph override; omitted cleanly when unset — no placeholder diamond),
               background ("#0A0D12" optional output surface; omitted when PROHELP_COLOR_MODE=16).
+            TTY screens open with a blank line 1 followed by `֍` (U+058D, ASCII `::`) before optional icon and app name.
             Author as help.kdl (help.sdl still loads), or as help.md / help.adoc / help.cmk with frontmatter (YAML, AsciiDoc attributes, or CentrMark SDL fence).
             Headings become topics.
             Essential discovery fields (homepage, docs, issues): warn only when empty — if set in the definition or frontmatter, no notice.

@@ -488,14 +488,25 @@ private string joinPaintedLines(string[] lines, const HelpPalette p) {
     return sb.data;
 }
 
-/// Single-width app identity icon placed before the app name on TTY outputs.
-/// Falls back to the neutral wireframe diamond `◊` (Consolas-native, Emoji=No).
+private string formatScreenOutput(string[] lines, bool leadingBlankLine, const HelpPalette p) {
+    return (leadingBlankLine ? "\n" : "") ~ joinPaintedLines(lines, p);
+}
+
+/// Optional single-width app identity icon placed after `֍` and before the app
+/// name on TTY outputs. Returns empty string when no `icon-glyph` is set
+/// (no placeholder diamond).
 string appIconToken(const Command cmd, bool effTTY, bool unicode) {
-    if (!effTTY)
+    if (!effTTY || !cmd.iconGlyph.length)
         return "";
-    if (cmd.iconGlyph.length)
-        return cmd.iconGlyph;
-    return unicode ? "\u25CA" : "*";
+    return cmd.iconGlyph;
+}
+
+/// Right-facing Armenian eternity sign (`֍` U+058D, Consolas-native, 1 column
+/// wide; ASCII fallback `::`) placed first before optional icon and app name.
+string startMarkerToken(bool showMark, bool unicode) {
+    if (!showMark)
+        return "";
+    return unicode ? "\u058D" : "::";
 }
 
 private string styleWrap(string sgr, string text, bool color) {
@@ -511,14 +522,12 @@ private string styleLink(string text, const HelpPalette p) {
     return styleWrap(p.link, text, p.enabled);
 }
 
-/// Signature 1-line start marker emitted as line 1 on TTY output so ProHelp
-/// screens stand out in long scrollback in traditional shells (`֎` U+058E,
-/// natively present in Consolas and 1 column wide).
+/// Signature start marker (`֍` U+058D, ASCII fallback `::`) rendered inline as
+/// the first character before optional icon and app name on TTY outputs.
 string renderStartMarker(bool unicode, bool color, string customBgHex = "") {
     auto p = resolvePalette(color, customBgHex);
-    if (unicode)
-        return p.enabled ? styleWrap(p.flag, "\u058E", true) : "\u058E";
-    return p.enabled ? styleWrap(p.flag, "::", true) : "::";
+    string tok = startMarkerToken(true, unicode);
+    return p.enabled ? styleWrap(p.flag, tok, true) : tok;
 }
 
 /// Style prose with `baseSgr`, backtick delimiters in L5 muted grey, and the
@@ -739,18 +748,14 @@ private enum StatusMarkKind { ok, err, info }
 
 private string[] buildMissingHelpLines(InstallHint hint, int textW, bool unicode, const HelpPalette p) {
     string mark = unicode ? "\u24D8" : "info:";
-    string hang = unicode ? "  " : "      ";
-    int wrapW = max(16, textW - cast(int) hang.length);
+    int wrapW = max(16, textW);
     string tail = hint.isUrl
         ? "Try installing from " ~ hint.target ~ " to use the global help system."
         : "Try installing with `" ~ hint.target ~ "` to use the global help system.";
     string full = mark ~ " `help` app is not installed. " ~ tail;
     auto wrapped = wrapKeepingCommands(full, wrapW);
-    foreach (idx, ref ln; wrapped) {
+    foreach (idx, ref ln; wrapped)
         ln = styleStatusLine(ln, idx == 0, StatusMarkKind.info, unicode, p, p.operand);
-        if (idx > 0)
-            ln = hang ~ ln;
-    }
     return wrapped;
 }
 
@@ -767,14 +772,10 @@ private string[] detectionLines(string invokedAs, int textW, bool effTTY, bool u
         return buildMissingHelpLines(globalHelpInstallHint(probe.onPath), textW, unicode, p);
     string mark = unicode ? "\u2713" : "yes:";
     string text = mark ~ " Global `help` app is installed: `help " ~ invokedAs ~ " <topic>` works in this shell.";
-    string hang = unicode ? "  " : "    ";
-    int wrapW = max(16, textW - cast(int) hang.length);
+    int wrapW = max(16, textW);
     auto wrapped = wrapKeepingCommands(text, wrapW);
-    foreach (idx, ref ln; wrapped) {
+    foreach (idx, ref ln; wrapped)
         ln = styleStatusLine(ln, idx == 0, StatusMarkKind.ok, unicode, p, p.muted);
-        if (idx > 0)
-            ln = hang ~ ln;
-    }
     return wrapped;
 }
 
@@ -1044,7 +1045,7 @@ private bool isBuiltinOrReservedTopicName(string name) {
         || name == "exit-codes";
 }
 
-private void styleIdentityLines(ref string[] lines, string titlePart, string metaSuffix, string dash, const HelpPalette p, string iconTok = "", bool iconIsCustom = false) {
+private void styleIdentityLines(ref string[] lines, string titlePart, string metaSuffix, string dash, const HelpPalette p, string startTok = "", string iconTok = "") {
     if (!p.enabled || !titlePart.length || lines.length == 0)
         return;
     string metaNeedle = metaSuffix.strip();
@@ -1067,17 +1068,22 @@ private void styleIdentityLines(ref string[] lines, string titlePart, string met
     }
 
     bool metaDone = !metaNeedle.length;
+    string startPrefix = startTok.length ? (startTok ~ " ") : "";
     string iconPrefix = iconTok.length ? (iconTok ~ " ") : "";
     string work0 = lines[0];
-    string styledIcon = "";
+    string styledPrefix = "";
+    if (startPrefix.length && work0.startsWith(startPrefix)) {
+        styledPrefix ~= styleWrap(p.flag, startTok, true) ~ " ";
+        work0 = work0[startPrefix.length .. $];
+    }
     if (iconPrefix.length && work0.startsWith(iconPrefix ~ titlePart)) {
-        styledIcon = styleWrap(iconIsCustom ? p.command : p.flag, iconTok, true) ~ " ";
+        styledPrefix ~= styleWrap(p.command, iconTok, true) ~ " ";
         work0 = work0[iconPrefix.length .. $];
     }
     if (work0.startsWith(titlePart)) {
         string rest = work0[titlePart.length .. $];
         auto sb = appender!string();
-        sb.put(styledIcon);
+        sb.put(styledPrefix);
         sb.put(styleWrap(p.title, titlePart, true));
         if (!metaDone) {
             auto idx = rest.indexOf(metaNeedle);
@@ -1124,18 +1130,16 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
+    string startTok = startMarkerToken(effTTY, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    bool iconIsCustom = cmd.iconGlyph.length > 0;
+    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
 
     string sum = localizedSummary(cmd, localeCode);
     string desc = localizedDescription(cmd, localeCode);
 
     auto lines = appender!(string[])();
 
-    if (effTTY)
-        lines.put(renderStartMarker(unicode, color, cmd.backgroundColor));
-
-    // Header: optional icon + L1 peak bold title + L5 muted (cmd version) & dash + L2 soft white summary.
+    // Header: inline `֍` + optional icon + L1 peak bold title + L5 muted (cmd version) & dash + L2 soft white summary.
     string titlePart = cmdDisplay;
     string metaSuffix = "";
     if (cmd.title.length && cmd.title.toLower() != cmdDisplay.toLower()) {
@@ -1145,11 +1149,11 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
         metaSuffix = " " ~ cmd.appVersion;
     }
     string metaPlain = restoreSpaces(metaSuffix);
-    string headPlain = (iconTok.length ? iconTok ~ " " : "") ~ titlePart ~ metaSuffix ~ (sum.length ? " " ~ dash ~ " " ~ sum : "");
+    string headPlain = idPrefix ~ titlePart ~ metaSuffix ~ (sum.length ? " " ~ dash ~ " " ~ sum : "");
     auto headWrapped = wrapPlain(headPlain, textW);
     foreach (ref ln; headWrapped)
         ln = restoreSpaces(ln);
-    styleIdentityLines(headWrapped, titlePart, metaPlain, dash, p, iconTok, iconIsCustom);
+    styleIdentityLines(headWrapped, titlePart, metaPlain, dash, p, startTok, iconTok);
     lines.put(headWrapped);
 
     // Brief description paragraph (L2 soft white prose, capped at 6 lines on TTY).
@@ -1203,24 +1207,27 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
             lines.put(buildMissingHelpLines(globalHelpInstallHint(probe.onPath), textW, unicode, p));
     }
 
-    return joinPaintedLines(lines.data, p);
+    return formatScreenOutput(lines.data, effTTY, p);
 }
 
 /// Landing page (`<cmd> help`, `<cmd> --help`, `<cmd> -h`, `<cmd> help <n>`).
 string renderLanding(const Command cmd, string invokedAs, string localeCode,
-        int width, int height, bool isTTY, bool color, int page = 1, bool emitStartMarker = true) {
+        int width, int height, bool isTTY, bool color, int page = 1,
+        bool emitStartMarker = true, bool forceHeaderMark = false) {
     bool effTTY = showTtyPrompts(isTTY);
-    bool unicode = useUnicodeForHelp(effTTY);
+    bool unicode = useUnicodeForHelp(effTTY || forceHeaderMark);
     auto p = resolvePalette(color, cmd.backgroundColor);
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
     string sum = localizedSummary(cmd, localeCode);
+    bool showMark = (effTTY || forceHeaderMark) && emitStartMarker;
+    string startTok = startMarkerToken(showMark, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    bool iconIsCustom = cmd.iconGlyph.length > 0;
+    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
 
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
-    string plainId = (iconTok.length ? iconTok ~ " " : "") ~ (sum.length
+    string plainId = idPrefix ~ (sum.length
         ? (cmdDisplay ~ verPart ~ " " ~ dash ~ " " ~ sum)
         : (cmdDisplay ~ verPart));
     string[] head = wrapPlain(plainId, textW);
@@ -1228,9 +1235,7 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
         int maxTwo = max(displayWidthPlain(cmdDisplay) + 8, textW * 2 - 4);
         head = wrapPlain(truncatePlain(plainId, maxTwo, ellChar(unicode)), textW);
     }
-    styleIdentityLines(head, cmdDisplay, verPart, dash, p, iconTok, iconIsCustom);
-    if (effTTY && emitStartMarker)
-        head = [renderStartMarker(unicode, color, cmd.backgroundColor)] ~ head;
+    styleIdentityLines(head, cmdDisplay, verPart, dash, p, startTok, iconTok);
 
     string ptrPlain = "For all help topics, type `" ~ cmdDisplay ~ " help topics`. Usage topic is printed below.";
     foreach (ln; wrapKeepingCommands(ptrPlain, textW))
@@ -1296,7 +1301,7 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
             while (full.length && full[$ - 1] == "")
                 full.length -= 1;
         }
-        return joinPaintedLines(full, p);
+        return formatScreenOutput(full, effTTY && emitStartMarker, p);
     }
 
     string[] pageFooter(int n, int total) {
@@ -1315,11 +1320,11 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
 
     string[][] pages;
     string[] cur = head ~ secBlocks[0].lines;
-    int minContLen = (effTTY && emitStartMarker) ? 3 : 2;
+    int minContLen = 2;
     foreach (b; secBlocks[1 .. $]) {
         if (cast(int) cur.length + cast(int) b.lines.length - 1 > room && (pages.length == 0 || cur.length > minContLen)) {
             pages ~= cur;
-            cur = ((effTTY && emitStartMarker) ? ["", "", ""] : ["", ""]) ~ b.lines;
+            cur = ["", ""] ~ b.lines;
         } else {
             cur ~= b.lines;
         }
@@ -1329,17 +1334,11 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
     int total = cast(int) pages.length;
     foreach (idx, ref pg; pages) {
         if (idx > 0) {
-            string[] ch = [(iconTok.length ? iconTok ~ " " : "") ~ cmdDisplay ~ verPart
+            string[] ch = [idPrefix ~ cmdDisplay ~ verPart
                 ~ " " ~ dash ~ " help, page " ~ (idx + 1).to!string ~ "/" ~ total.to!string];
-            styleIdentityLines(ch, cmdDisplay, verPart, dash, p, iconTok, iconIsCustom);
-            if (effTTY && emitStartMarker) {
-                pg[0] = renderStartMarker(unicode, color, cmd.backgroundColor);
-                pg[1] = ch[0];
-                pg[2] = "";
-            } else {
-                pg[0] = ch[0];
-                pg[1] = "";
-            }
+            styleIdentityLines(ch, cmdDisplay, verPart, dash, p, startTok, iconTok);
+            pg[0] = ch[0];
+            pg[1] = "";
         }
     }
 
@@ -1349,7 +1348,7 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
         bodyLines.length -= 1;
     bodyLines ~= "";
     bodyLines ~= pageFooter(n, total);
-    return joinPaintedLines(bodyLines, p);
+    return formatScreenOutput(bodyLines, effTTY && emitStartMarker, p);
 }
 
 /// `<cmd> help topics`: directory of in-depth documents (`usage` first, `examples` last).
@@ -1361,8 +1360,9 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
+    string startTok = startMarkerToken(effTTY, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    bool iconIsCustom = cmd.iconGlyph.length > 0;
+    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
 
     HelpRow[] rows;
     rows ~= HelpRow("usage", "The landing page: usage and every command (same as `" ~ cmdDisplay ~ " help`)", "command");
@@ -1395,11 +1395,9 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
     int col = computeColumnWidth(rows, textW);
 
     auto lines = appender!(string[])();
-    if (effTTY)
-        lines.put(renderStartMarker(unicode, color, cmd.backgroundColor));
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
-    string[] headArr = [(iconTok.length ? iconTok ~ " " : "") ~ cmdDisplay ~ verPart ~ " " ~ dash ~ " help topics"];
-    styleIdentityLines(headArr, cmdDisplay, verPart, dash, p, iconTok, iconIsCustom);
+    string[] headArr = [idPrefix ~ cmdDisplay ~ verPart ~ " " ~ dash ~ " help topics"];
+    styleIdentityLines(headArr, cmdDisplay, verPart, dash, p, startTok, iconTok);
     lines.put(headArr[0]);
     lines.put("");
     lines.put(styleLabel("Topics:", p));
@@ -1414,7 +1412,7 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
         foreach (ln; wrapKeepingCommands(tuiHint, textW))
             lines.put(styleInlineCommands(ln, p, p.muted));
     }
-    return joinPaintedLines(lines.data, p);
+    return formatScreenOutput(lines.data, effTTY, p);
 }
 
 /// `<cmd> help info`: conformance, ProHelp status, and project metadata.
@@ -1426,27 +1424,26 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
     int textW = min(max(width, 20), 100);
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
+    string startTok = startMarkerToken(effTTY && emitStartMarker, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    bool iconIsCustom = cmd.iconGlyph.length > 0;
+    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
     string okMark = unicode ? "\u2713" : "yes:";
     string noMark = unicode ? "\u2717" : "no:";
 
     string[] formatMarkBlock(string text, bool isOk, string bodySgr) {
         string[] outL;
-        auto wrapped = wrapKeepingCommands(text, max(16, textW - 4));
+        auto wrapped = wrapKeepingCommands(text, max(16, textW - 2));
         foreach (i, ln; wrapped) {
             string styled = styleStatusLine(ln, i == 0, isOk ? StatusMarkKind.ok : StatusMarkKind.err, unicode, p, bodySgr);
-            outL ~= (i == 0 ? "  " : "    ") ~ styled;
+            outL ~= "  " ~ styled;
         }
         return outL;
     }
 
     auto lines = appender!(string[])();
-    if (effTTY && emitStartMarker)
-        lines.put(renderStartMarker(unicode, color, cmd.backgroundColor));
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
-    string[] headArr = [(iconTok.length ? iconTok ~ " " : "") ~ cmdDisplay ~ verPart ~ " " ~ dash ~ " info"];
-    styleIdentityLines(headArr, cmdDisplay, verPart, dash, p, iconTok, iconIsCustom);
+    string[] headArr = [idPrefix ~ cmdDisplay ~ verPart ~ " " ~ dash ~ " info"];
+    styleIdentityLines(headArr, cmdDisplay, verPart, dash, p, startTok, iconTok);
     lines.put(headArr[0]);
     lines.put("");
     lines.put(styleLabel("Conformance:", p));
@@ -1504,7 +1501,7 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
     lines.put(styleLabel("About:", p));
     lines.put(formatRows(aboutRows, textW, col, p));
 
-    return joinPaintedLines(lines.data, p);
+    return formatScreenOutput(lines.data, effTTY && emitStartMarker, p);
 }
 
 /// Render a single topic or subcommand page (`<cmd> help <topic>`, `<cmd> <subcmd> --help`).
@@ -1518,15 +1515,14 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
     string cmdDisplay = invokedAs.length ? invokedAs : cmd.name;
     string dash = dashChar(unicode);
     string pathLabel = path.length ? path.join(" ") : sec.name;
+    string startTok = startMarkerToken(effTTY && emitStartMarker, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    bool iconIsCustom = cmd.iconGlyph.length > 0;
+    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
 
     string[] head;
-    if (effTTY && emitStartMarker)
-        head ~= renderStartMarker(unicode, color, cmd.backgroundColor);
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
-    string[] titleArr = [(iconTok.length ? iconTok ~ " " : "") ~ cmdDisplay ~ verPart ~ " " ~ dash ~ " " ~ pathLabel];
-    styleIdentityLines(titleArr, cmdDisplay, verPart, dash, p, iconTok, iconIsCustom);
+    string[] titleArr = [idPrefix ~ cmdDisplay ~ verPart ~ " " ~ dash ~ " " ~ pathLabel];
+    styleIdentityLines(titleArr, cmdDisplay, verPart, dash, p, startTok, iconTok);
     head ~= titleArr[0];
     if (sec.summary.length) {
         foreach (ln; wrapKeepingCommands(sec.summary, textW))
@@ -1645,7 +1641,7 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
         else
             while (full.length && full[$ - 1] == "")
                 full.length -= 1;
-        return joinPaintedLines(full, p);
+        return formatScreenOutput(full, effTTY && emitStartMarker, p);
     }
 
     string topicCmd = cmdDisplay ~ " help " ~ pathLabel;
@@ -1665,11 +1661,11 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
 
     string[][] pages;
     string[] cur = head ~ blocks[0].lines;
-    int minContLen = (effTTY && emitStartMarker) ? 3 : 2;
+    int minContLen = 2;
     foreach (b; blocks[1 .. $]) {
         if (cast(int) cur.length + cast(int) b.lines.length - 1 > room && (pages.length == 0 || cur.length > minContLen)) {
             pages ~= cur;
-            cur = ((effTTY && emitStartMarker) ? ["", "", ""] : ["", ""]) ~ b.lines;
+            cur = ["", ""] ~ b.lines;
         } else {
             cur ~= b.lines;
         }
@@ -1679,17 +1675,11 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
     int total = cast(int) pages.length;
     foreach (idx, ref pg; pages) {
         if (idx > 0) {
-            string[] ch = [(iconTok.length ? iconTok ~ " " : "") ~ cmdDisplay ~ verPart
+            string[] ch = [idPrefix ~ cmdDisplay ~ verPart
                 ~ " " ~ dash ~ " " ~ pathLabel ~ ", page " ~ (idx + 1).to!string ~ "/" ~ total.to!string];
-            styleIdentityLines(ch, cmdDisplay, verPart, dash, p, iconTok, iconIsCustom);
-            if (effTTY && emitStartMarker) {
-                pg[0] = renderStartMarker(unicode, color, cmd.backgroundColor);
-                pg[1] = ch[0];
-                pg[2] = "";
-            } else {
-                pg[0] = ch[0];
-                pg[1] = "";
-            }
+            styleIdentityLines(ch, cmdDisplay, verPart, dash, p, startTok, iconTok);
+            pg[0] = ch[0];
+            pg[1] = "";
         }
     }
 
@@ -1699,18 +1689,19 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
         bodyLines.length -= 1;
     bodyLines ~= "";
     bodyLines ~= pageFooter(n, total);
-    return joinPaintedLines(bodyLines, p);
+    return formatScreenOutput(bodyLines, effTTY && emitStartMarker, p);
 }
 
 /// Unpaged full dump (`<cmd> help all` / `<cmd> help *`).
 string renderAll(const Command cmd, string invokedAs, string localeCode,
         int width, bool isTTY, bool color, bool conformsSet, bool conforms) {
     auto p = resolvePalette(color, cmd.backgroundColor);
+    bool effTTY = showTtyPrompts(isTTY);
     string blankSep = (p.enabled && p.bg.length) ? (p.bg ~ "\033[K" ~ sgrReset ~ "\n") : "\n";
     auto sb = appender!string();
-    if (showTtyPrompts(isTTY))
-        sb.put(joinPaintedLines([renderStartMarker(useUnicodeForHelp(true), color, cmd.backgroundColor)], p));
-    sb.put(renderLanding(cmd, invokedAs, localeCode, width, 100_000, false, color, 1, false));
+    if (effTTY)
+        sb.put("\n");
+    sb.put(renderLanding(cmd, invokedAs, localeCode, width, 100_000, false, color, 1, effTTY, effTTY));
 
     const(Section)[] ordered;
     const(Section)[] examplesSecs;
@@ -1822,13 +1813,15 @@ unittest {
     assert(wMissing.canFind("Type `dubx -h` for usage details"), wMissing);
     assert(wMissing.canFind("help dubx <topic>"), wMissing);
     assert(wMissing.canFind("`help` app is not installed."), wMissing);
-    assert(wMissing.canFind("global") && wMissing.canFind("help system."), wMissing);
+    assert(wMissing.replace("\n", " ").canFind("global help system."), wMissing);
 
-    // Missing-help continuation lines never overflow textW.
+    // Missing-help continuation lines never overflow textW and have no hanging indent.
     auto wNarrow = renderWelcome(cmd, "dubx", "en", 50, true, false);
     foreach (ln; wNarrow.split("\n"))
-        if (ln.canFind("global help"))
+        if (ln.canFind("global help")) {
             assert(displayWidthPlain(ln) <= 50, "line overflowed 50 cols: " ~ ln);
+            assert(!ln.startsWith("  "), "unexpected hanging indent: " ~ ln);
+        }
 
     // Non-TTY welcome keeps `help dubx <topic>` and omits the TTY install nag.
     auto wPipe = renderWelcome(cmd, "dubx", "en", 100, false, false);
@@ -1884,12 +1877,12 @@ unittest {
     auto infUncheckedDark = renderInfo(cmd, "dubx", "en", 80, true, true, false, false);
     assert(infUncheckedDark.canFind("\033[38;2;196;126;124m\u2717\033[0m"), infUncheckedDark);
 
-    // Branded custom output surface & custom icon glyph.
+    // Branded custom output surface & explicit custom icon glyph (follows `֍ `).
     cmd.backgroundColor = "#0B120F";
     cmd.iconGlyph = "\u25C9";
     auto wBrand = renderWelcome(cmd, "dubx", "en", 100, true, true);
     assert(wBrand.canFind("\033[48;2;11;18;15m"), wBrand);
-    assert(wBrand.canFind("\u25C9"), wBrand);
+    assert(wBrand.canFind("\033[38;2;112;174;178m\u058D\033[0m\033[48;2;11;18;15m \033[1;38;2;130;191;158m\u25C9\033[0m\033[48;2;11;18;15m "), wBrand);
     cmd.backgroundColor = "";
     cmd.iconGlyph = "";
 
@@ -1949,54 +1942,50 @@ unittest {
     auto asciiLines = buildMissingHelpLines(InstallHint("https://prohelp.freecli.org", true), 88, false, false);
     assert(asciiLines.length > 0 && asciiLines[0].startsWith("info: "), asciiLines.join("\n"));
 
-    // Start marker: single-width Consolas-native `֎`, ANSI-16 & TrueColor palettes, ASCII `::` fallback, TTY-only.
+    // Start marker: blank line 1 + inline Consolas-native `֍` (U+058D) before optional icon/name, zero placeholder diamond.
     environment.remove("PROHELP_FORCE_TTY");
     environment.remove("PROHELP_ASCII");
     environment.remove("PROHELP_UNICODE");
     auto markerPlain = renderStartMarker(true, false);
-    assert(markerPlain == "\u058E", markerPlain);
+    assert(markerPlain == "\u058D", markerPlain);
     assert(!markerPlain.canFind("\033["), markerPlain);
 
     environment["PROHELP_COLOR_MODE"] = "16";
     auto marker16 = renderStartMarker(true, true);
-    assert(marker16.canFind("\033[36m\u058E\033[0m"), marker16);
+    assert(marker16.canFind("\033[36m\u058D\033[0m"), marker16);
 
     environment["PROHELP_COLOR_MODE"] = "truecolor";
     environment["PROHELP_THEME"] = "dark";
     auto markerTC = renderStartMarker(true, true);
-    assert(markerTC.canFind("112;174;178") && markerTC.canFind("\u058E"), markerTC);
+    assert(markerTC.canFind("112;174;178") && markerTC.canFind("\u058D"), markerTC);
     environment.remove("PROHELP_THEME");
     environment.remove("PROHELP_COLOR_MODE");
 
     assert(renderStartMarker(false, false) == "::");
 
-    assert(wInstalled.split("\n")[0] == markerPlain, wInstalled);
-    assert(wInstalled.split("\n")[1].startsWith("\u25CA dubx"), wInstalled);
-    assert(wPipe.split("\n")[0] != markerPlain, wPipe);
-    assert(!wPipe.split("\n")[0].startsWith("\u25CA "), wPipe);
-    assert(l.split("\n")[0] != "::", l);
-    assert(p1.split("\n")[0] == markerPlain, p1);
-    assert(p1.split("\n")[1].startsWith("\u25CA dubx"), p1);
-    assert(p2.split("\n")[0] == markerPlain, p2);
-    assert(p2.split("\n")[1].startsWith("\u25CA dubx"), p2);
+    assert(wInstalled.split("\n")[0] == "", wInstalled);
+    assert(wInstalled.split("\n")[1].startsWith("\u058D dubx"), wInstalled);
+    assert(!wInstalled.canFind("\u25CA"), wInstalled);
+    assert(wPipe.split("\n")[0] != "", wPipe);
+    assert(!wPipe.canFind("\u058D") && !wPipe.canFind("\u25CA"), wPipe);
+    assert(!l.split("\n")[0].startsWith("::"), l);
+    assert(p1.split("\n")[0] == "" && p1.split("\n")[1].startsWith("\u058D dubx"), p1);
+    assert(p2.split("\n")[0] == "" && p2.split("\n")[1].startsWith("\u058D dubx"), p2);
     auto tpTty = renderTopics(cmd, "dubx", "en", 80, true, false);
-    assert(tpTty.split("\n")[0] == markerPlain, tpTty);
-    assert(tpTty.split("\n")[1].startsWith("\u25CA dubx"), tpTty);
-    assert(tp.split("\n")[0] != "::", tp);
-    assert(inf.split("\n")[0] == markerPlain, inf);
-    assert(inf.split("\n")[1].startsWith("\u25CA dubx"), inf);
-    assert(inf2.split("\n")[0] != "::", inf2);
+    assert(tpTty.split("\n")[0] == "" && tpTty.split("\n")[1].startsWith("\u058D dubx"), tpTty);
+    assert(!tp.split("\n")[0].startsWith("::"), tp);
+    assert(inf.split("\n")[0] == "" && inf.split("\n")[1].startsWith("\u058D dubx"), inf);
+    assert(!inf2.split("\n")[0].startsWith("::"), inf2);
     auto pgTty = renderTopicPage(cmd, srch, ["search"], "dubx", "en", 80, 40, true, false, 1);
-    assert(pgTty.split("\n")[0] == markerPlain, pgTty);
-    assert(pgTty.split("\n")[1].startsWith("\u25CA dubx"), pgTty);
+    assert(pgTty.split("\n")[0] == "" && pgTty.split("\n")[1].startsWith("\u058D dubx"), pgTty);
     auto pgPipe = renderTopicPage(cmd, srch, ["search"], "dubx", "en", 80, 40, false, false, 1);
-    assert(pgPipe.split("\n")[0] != "::", pgPipe);
+    assert(!pgPipe.split("\n")[0].startsWith("::"), pgPipe);
 
     auto allTty = renderAll(cmd, "dubx", "en", 80, true, false, true, true);
     auto allLines = allTty.split("\n");
-    assert(allLines[0] == markerPlain, allTty);
+    assert(allLines[0] == "" && allLines[1].startsWith("\u058D dubx"), allTty);
     size_t markerCount = 0;
     foreach (ln; allLines)
-        if (ln == markerPlain) markerCount++;
+        if (ln.canFind("\u058D")) markerCount++;
     assert(markerCount == 1, "expected exactly 1 start marker in renderAll");
 }

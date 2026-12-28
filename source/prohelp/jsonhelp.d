@@ -45,6 +45,26 @@ string renderHelpJson(Command cmd, string[] path, string localeCode) {
     putField(buf, "docs", cmd.docsUrl, false);
     putField(buf, "issues", cmd.issuesUrl, false);
     putField(buf, "locale", localeCode.length ? localeCode : "en", false);
+    if (cmd.iconPath.length || cmd.iconFromExe.length || cmd.iconGlyph.length) {
+        buf.put(",\"icon\":{");
+        bool firstIcon = true;
+        if (cmd.iconPath.length) {
+            putField(buf, "path", cmd.iconPath, firstIcon);
+            firstIcon = false;
+        }
+        if (cmd.iconFromExe.length) {
+            putField(buf, "from_exe", cmd.iconFromExe, firstIcon);
+            firstIcon = false;
+            buf.put(",\"resource_index\":");
+            import std.conv : to;
+            buf.put(cmd.iconResourceIndex.to!string);
+        }
+        if (cmd.iconGlyph.length) {
+            putField(buf, "glyph", cmd.iconGlyph, firstIcon);
+            firstIcon = false;
+        }
+        buf.put("}");
+    }
     // `topics` is the field name. `sections` repeats the same tree with the old
     // field name for consumers written before 0.7.0; it is deprecated.
     buf.put(",\"topics\":");
@@ -157,4 +177,13 @@ unittest {
     auto one = renderHelpJson(cmd, ["commit"], "de");
     assert(one.canFind("\"locale\":\"de\""));
     assert(one.canFind("\"name\":\"commit\""));
+    assert(!one.canFind("\"icon\":"));
+    cmd.iconFromExe = "Vibrato.exe";
+    cmd.iconResourceIndex = 0;
+    auto withExeIcon = renderHelpJson(cmd, [], "en");
+    assert(withExeIcon.canFind("\"icon\":{\"from_exe\":\"Vibrato.exe\",\"resource_index\":0}"), withExeIcon);
+    cmd.iconFromExe = "";
+    cmd.iconPath = "assets/icon/app.svg";
+    auto withPathIcon = renderHelpJson(cmd, [], "en");
+    assert(withPathIcon.canFind("\"icon\":{\"path\":\"assets/icon/app.svg\"}"), withPathIcon);
 }

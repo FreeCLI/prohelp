@@ -17,9 +17,9 @@ Revision 2 (00:42 the same day) stopped the interactive view from being a pager 
 
 == Decisions
 
-. *The landing page is the usage topic.* `<cmd> help` (and `<cmd>` alone, <<bare>>) prints, in this order: start marker (TTY only), identity, the topics pointer, usage, every command section, the footer.
-. *Start marker on TTY output.* Every TTY screen opens with the single-width Consolas-native glyph `֎` (U+058E; ASCII fallback `::` via `PROHELP_ASCII=1`) as line 1 so outputs stand out in long scrollback in traditional shells. Piped and redirected output omits it.
-. *App icon prefix on TTY identity lines.* Each identity line renders an inline single-width icon before the app name (custom `icon-glyph` from `help.kdl`, or the neutral wireframe diamond `◊` placeholder when unset). Piped output omits it.
+. *The landing page is the usage topic.* `<cmd> help` (and `<cmd>` alone, <<bare>>) prints, in this order: a blank line 1 (TTY only), identity (starting with inline `֍`), the topics pointer, usage, every command section, the footer.
+. *Blank line 1 and inline eternity sign on TTY output.* Every TTY screen opens with an unpainted blank line 1 followed by the right-facing Armenian eternity sign `֍` (U+058D, Consolas-native, 1 col; ASCII fallback `::` via `PROHELP_ASCII=1`) as the first character before the optional app icon and app name (`֍ <icon> <name>` when declared, `֍ <name>` when not). Piped and redirected output omits both.
+. *No placeholder icon.* If no `icon` / `icon from-exe` / `icon-glyph` is declared, ProHelp omits the icon cleanly instead of printing a diamond placeholder. Companion CLIs may set `icon from-exe="../App.exe" resource-index=0` to reference a GUI executable's icon without embedding `.ico` into the CLI binary.
 . *The command list is static.* Every section and every command prints, in the same order (`depends-on`), at every terminal size. Nothing folds and nothing is culled.
 . *Topics are documents.* A topic is an in-depth page, the depth of a man page, that a reader finds through `<cmd> help topics` and opens with `<cmd> help <topic>`. Topics never print on the landing page. Examples are a topic, listed last.
 . *Sections are labels inside a topic.* "Core PATH commands" is a section of the usage topic, not a topic. Section labels are grey.
@@ -99,7 +99,7 @@ The marks are U+2713 and U+2717, not the emoji ✔️ and ❌: those are two col
 * Help invocation instructions — **no** `Quick start:` example list and **no** command table:
 ** Local help: ``Type `<cmd> -h` for usage details, or `<cmd> help topics` to browse all topics.``
 ** Global help (always shown): ``Or use `help <cmd> <topic>` (or `help <cmd>`) with the global `help` command.``
-** Missing global `help` notice (TTY only, when `help` is shadowed or not installed): ``ⓘ `help` app is not installed. Try installing with `<installCmd>` to use the global help system.`` (or `Try installing from <url>` without backticks when `prohelp` itself is not on `PATH`). The glyph is single-width `ⓘ` (U+24D8, `Emoji=No`, ASCII fallback `info:`) in calm L4 mid-grey; `help info` keeps `✓`/`✗` under `Conformance:`.
+** Missing global `help` notice (TTY only, when `help` is shadowed or not installed): ``ⓘ `help` app is not installed. Try installing with `<installCmd>` to use the global help system.`` (or `Try installing from <url>` without backticks when `prohelp` itself is not on `PATH`). The glyph is single-width `ⓘ` (U+24D8, `Emoji=No`, ASCII fallback `info:`) in calm L4 mid-grey, and wrapped lines align flush left with no hanging indent; `help info` keeps `✓`/`✗` under `Conformance:`.
 
 Tools that prefer the full landing page on bare run set `bare "help"`.
 

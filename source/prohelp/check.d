@@ -117,9 +117,9 @@ void checkCommand(ref CheckReport report, Command cmd) {
         add(report, FindingLevel.warning, "command",
             "`background` should be a 6-digit hex color like \"#0A0D12\" (got '" ~ cmd.backgroundColor ~ "')");
 
-    if (looksEmpty(cmd.iconPath) && looksEmpty(cmd.iconGlyph))
+    if (looksEmpty(cmd.iconPath) && looksEmpty(cmd.iconFromExe) && looksEmpty(cmd.iconGlyph))
         add(report, FindingLevel.info, "command",
-            "no app icon declared — set `icon \"assets/icon/app.svg\"` (or `icon-glyph`) in help.kdl; see `prohelp help meta`");
+            "no app icon declared — set `icon \"assets/icon/app.svg\"` or `icon from-exe=\"App.exe\"` (or `icon-glyph`) in help.kdl; see `prohelp help meta`");
 
     if (cmd.usageLines.length > 4)
         add(report, FindingLevel.warning, "command",

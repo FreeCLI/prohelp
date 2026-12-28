@@ -17,6 +17,8 @@ build/
 
 # Version source (skill version-source)
 !VERSION
+!assets/
+!assets/**
 !source/
 !source/prohelp/
 !site/

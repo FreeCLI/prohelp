@@ -121,6 +121,8 @@ public class Command {
     string copyright;      // optional copyright notice for `help info`
     string license;        // optional SPDX/license name for `help info`
     string iconPath;       // optional app icon asset path (`icon "assets/icon/app.svg"`)
+    string iconFromExe;    // optional companion exe icon reference (`icon from-exe="../App.exe"`)
+    int iconResourceIndex; // optional Win32 RT_GROUP_ICON index/ID (default 0)
     string iconGlyph;      // optional single-width terminal icon glyph override (`icon-glyph`)
     string backgroundColor;// optional #RRGGBB output surface background (`background "#0A0D12"`)
     UsageRow[] usageLines; // optional root `usage` rows
@@ -341,10 +343,30 @@ private Command parseHelpRoot(SchemaNode[] nodes, SchemaSyntax syntax, string so
             if (child.hasStr(0)) cmd.license = child.str(0);
         } else if (child.name == "icon" || child.name == "app.icon") {
             if (child.hasStr(0)) cmd.iconPath = child.str(0);
+            foreach (prop; child.props) {
+                if ((prop.name == "from-exe" || prop.name == "from_exe" || prop.name == "exe") && prop.value.isString)
+                    cmd.iconFromExe = prop.value.text;
+                else if (prop.name == "resource-index" || prop.name == "resource_index" || prop.name == "index") {
+                    if (prop.value.text.length) {
+                        try cmd.iconResourceIndex = to!int(prop.value.text);
+                        catch (Exception) {}
+                    }
+                } else if ((prop.name == "glyph" || prop.name == "char") && prop.value.isString)
+                    cmd.iconGlyph = prop.value.text;
+                else if ((prop.name == "svg" || prop.name == "png" || prop.name == "path" || prop.name == "file")
+                        && prop.value.isString && !cmd.iconPath.length)
+                    cmd.iconPath = prop.value.text;
+            }
             foreach (sub; child.children) {
                 if ((sub.name == "svg" || sub.name == "png" || sub.name == "path" || sub.name == "file") && sub.hasStr(0) && !cmd.iconPath.length)
                     cmd.iconPath = sub.str(0);
-                else if ((sub.name == "glyph" || sub.name == "char") && sub.hasStr(0))
+                else if ((sub.name == "from-exe" || sub.name == "from_exe" || sub.name == "exe") && sub.hasStr(0))
+                    cmd.iconFromExe = sub.str(0);
+                else if ((sub.name == "resource-index" || sub.name == "resource_index" || sub.name == "index")
+                        && sub.values.length && sub.values[0].text.length) {
+                    try cmd.iconResourceIndex = to!int(sub.values[0].text);
+                    catch (Exception) {}
+                } else if ((sub.name == "glyph" || sub.name == "char") && sub.hasStr(0))
                     cmd.iconGlyph = sub.str(0);
             }
         } else if (child.name == "icon-glyph" || child.name == "icon_glyph") {
@@ -693,4 +715,18 @@ KDL";
     try parseHelpSchemaContent("command \"t\" {\n    section \"a\" {\n        summary \"s\"\n    }\n}\n", "help.kdl", false);
     catch (Exception e) threw = e.msg.canFind("'topic', not 'section'");
     assert(threw);
+
+    // Companion exe icon reference: property form and block form.
+    auto propExe = parseHelpSchemaContent(
+        "command \"vib\" {\n    summary \"s\"\n    icon from-exe=\"Vibrato.exe\" resource-index=2\n}\n",
+        "help.kdl", false);
+    assert(propExe.iconFromExe == "Vibrato.exe");
+    assert(propExe.iconResourceIndex == 2);
+
+    auto blkExe = parseHelpSchemaContent(
+        "command \"vib\" {\n    summary \"s\"\n    icon {\n        from-exe \"../Vibrato.exe\"\n        resource-index 0\n        glyph \"V\"\n    }\n}\n",
+        "help.kdl", false);
+    assert(blkExe.iconFromExe == "../Vibrato.exe");
+    assert(blkExe.iconResourceIndex == 0);
+    assert(blkExe.iconGlyph == "V");
 }
