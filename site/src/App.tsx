@@ -20,7 +20,7 @@ export default function App() {
       {/* Header */}
       <header class="header animate-fade-in" style="animation-delay: 0.05s">
         <div class="brand-logo">
-          <span class="brand-glyph code-font" aria-hidden="true">֎</span>
+          <span class="brand-glyph code-font" aria-hidden="true">֍</span>
           <span class="brand-text code-font">PROHELP</span>
         </div>
         <nav class="nav-links">
@@ -94,9 +94,8 @@ export default function App() {
               <Show when={activeTab() === "welcome"}>
                 <div class="ph-prompt">$ tar</div>
                 <div class="ph-surface">
-                  <div class="ph-marker">֎</div>
                   <div>
-                    <span class="ph-flag">◊</span>{" "}
+                    <span class="ph-marker">֍</span>{"  "}
                     <span class="ph-l1">GNU tar</span>{" "}
                     <span class="ph-l5">(tar) —</span>{" "}
                     <span class="ph-l2">Tape archiver utility</span>
@@ -138,9 +137,8 @@ export default function App() {
               <Show when={activeTab() === "usage"}>
                 <div class="ph-prompt">$ tar -h</div>
                 <div class="ph-surface">
-                  <div class="ph-marker">֎</div>
                   <div>
-                    <span class="ph-flag">◊</span>{" "}
+                    <span class="ph-marker">֍</span>{"  "}
                     <span class="ph-l1">tar</span>{" "}
                     <span class="ph-l5">—</span>{" "}
                     <span class="ph-l2">Tape archiver utility</span>
@@ -237,7 +235,7 @@ export default function App() {
             loading="lazy"
           />
           <figcaption>
-            <strong>Usage (<code>-h</code>), topics directory, and info page</strong> — unboxed column alignment, <code>֎</code> line-1 start marker, and <code>◊</code> app icon slot.
+            <strong>Usage (<code>-h</code>), topics directory, and info page</strong> — unboxed column alignment, unpainted blank line 1, inline <code>֍</code> start marker, and optional app icon.
           </figcaption>
         </figure>
 
@@ -267,7 +265,7 @@ export default function App() {
           <div class="feature-tag">No Box Walls</div>
           <h3>Unboxed Help Blocks</h3>
           <p>
-            Flat, column-aligned text with a single-width <code>֎</code> start marker on TTYs. Clean in terminals, Unix pipes, redirects, CI logs, and AI agents with zero frame clutter.
+            Flat, column-aligned text with an unpainted blank line 1, inline single-width <code>֍</code> start marker, and trailing blank line on TTYs. Clean in terminals, Unix pipes, redirects, CI logs, and AI agents with zero frame clutter.
           </p>
         </div>
 
@@ -283,7 +281,7 @@ export default function App() {
           <div class="feature-tag">Branded Surfaces &amp; Icons</div>
           <h3>Optional Output Background &amp; Icon Slot</h3>
           <p>
-            Apps can set <code>background "#0A0D12"</code> to distinguish output blocks in scrollback (cleanly reset on exit; disabled under <code>PROHELP_COLOR_MODE=16</code>) and declare <code>icon "assets/icon/app.svg"</code> for host chrome and inline identity.
+            Apps can set <code>background "#0A0D12"</code> to distinguish output blocks in scrollback (cleanly reset on exit with explicit <code>SGR 24</code>; disabled under <code>PROHELP_COLOR_MODE=16</code>) and declare <code>icon "assets/icon/app.svg"</code> or <code>icon from-exe="App.exe"</code> (cleanly omitted when unset).
           </p>
         </div>
 

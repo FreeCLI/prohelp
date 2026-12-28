@@ -1,10 +1,10 @@
 = Features
 :description: Minimalist unboxed help blocks, intro-first welcome screens, muted palette, app icon slot, branded output surfaces, TUI, and locales.
 
-* *Minimalist Unboxed Help Blocks* — flat, column-aligned terminal documentation with a single-width `֎` line-1 start marker on TTYs (ASCII `::` via `PROHELP_ASCII=1`). No box walls or frame clutter; clean in pipes, redirects, CI logs, and AI agents.
-* *Intro-First Blank Run* — bare invocation shows the app icon slot, title, summary, description, standardized links, `<cmd> -h`, and global `help <cmd> <topic>` (plus an install notice when `help` is missing or shadowed) without dumping usage tables.
-* *Muted Palette & Branded Output Surfaces* — 5-tier white/grey priority ladder + low-saturation Sage Green / Teal / Slate-Teal action colors and optional `background "#RRGGBB"` output surface (handed back cleanly on exit). Set `PROHELP_COLOR_MODE=16` for strict user-palette 16-color mode.
-* *App Icon Slot* — declare `icon "assets/icon/app.svg"` (and optional single-width `icon-glyph`) in `help.kdl` to render an inline identity icon before the app name (`◊` placeholder when unset).
+* *Minimalist Unboxed Help Blocks* — flat, column-aligned terminal documentation with an unpainted blank line 1, inline single-width `֍` (`U+058D`) start marker, and trailing blank line on TTYs (ASCII `::` via `PROHELP_ASCII=1`). No box walls or frame clutter; clean in pipes, redirects, CI logs, and AI agents.
+* *Intro-First Blank Run* — bare invocation shows the optional app icon, title, summary, description, standardized links, `<cmd> -h`, and global `help <cmd> <topic>` (plus a calm `ⓘ` install notice when `help` is missing or shadowed) without dumping usage tables.
+* *Muted Palette & Branded Output Surfaces* — 5-tier white/grey priority ladder + low-saturation Sage Green / Teal / Slate-Teal action colors and optional `background "#RRGGBB"` output surface (handed back cleanly on exit, with explicit `SGR 24` underline reset). Set `PROHELP_COLOR_MODE=16` for strict user-palette 16-color mode.
+* *App Icon Slot* — declare `icon "assets/icon/app.svg"`, `icon from-exe="../App.exe"`, or optional single-width `icon-glyph` in `help.kdl` to render an inline identity icon before the app name (cleanly omitted when unset).
 * *Opt-in topic windows* — `-help/interact` opens a stack of topic windows. `-help/pane` opens the single-pane viewer. See xref:windows.adoc[Topic windows].
 * *1-Line Integration API* — `interceptHelp(args)` returns consumed status and exit code (`0` help, `2` usage error).
 * *Hierarchical Globbing (`*` / `all`)* — full-tree text output for scripts and agents (e.g. `prohelp help all`).

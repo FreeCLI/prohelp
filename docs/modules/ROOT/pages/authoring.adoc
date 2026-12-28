@@ -111,13 +111,15 @@ Apps can declare an identity icon asset and an optional output background surfac
 ----
 command "myapp" {
     icon "assets/icon/app.svg"
-    icon-glyph "◆"            // optional single-width fallback glyph (default: `◊`)
+    // or reference another executable's PE icon resource:
+    // icon from-exe="../MyApp.exe" resource-index=0
+    icon-glyph "◆"            // optional single-width fallback glyph (omitted if unset)
     background "#0A0D12"      // optional #RRGGBB output block background
 }
 ----
 
-* When `icon` and `icon-glyph` are omitted, TTY output displays the single-width wireframe diamond placeholder (`◊`, ASCII `*`) before the app name. `prohelp check` reports an `info` note (not a warning) reminding authors how to wire an icon.
-* `background` paints the app's output block in default themed TrueColor mode and hands control cleanly back to the terminal after every line (`\033[K\033[0m`). It is ignored in `PROHELP_COLOR_MODE=16` (user-palette mode).
+* When `icon` and `icon-glyph` are omitted, TTY output cleanly omits the icon slot (no placeholder diamond is printed). `prohelp check` reports an `info` note reminding authors how to wire an icon.
+* `background` paints the app's output block in default themed TrueColor mode and hands control cleanly back to the terminal after every line (`\033[24m\033[K\033[0m`). It is ignored in `PROHELP_COLOR_MODE=16` (user-palette mode).
 * See the FreeCLI link:https://docs.freecli.org/shell-architecture/cli-app-icons.html[CLI App Icons] design note for the per-app single-glyph font strategy and host discovery order.
 
 == Whole-document Markdown / AsciiDoc / CentrMark

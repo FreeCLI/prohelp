@@ -52,7 +52,7 @@ dub build -c executable
   <img alt="ProHelp blank-run welcome screen showing help installed and not-installed states" src="docs/modules/ROOT/images/prohelp-welcome-dark.png">
 </picture>
 
-<p><strong>Usage (<code>-h</code>), topics directory, and info page</strong> — minimalist unboxed columns with <code>֎</code> start marker and <code>◊</code> app icon slot:</p>
+<p><strong>Usage (<code>-h</code>), topics directory, and info page</strong> — minimalist unboxed columns with blank line 1, inline <code>֍</code> start marker, and optional app icon (<code>icon</code> / <code>icon from-exe</code>):</p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/modules/ROOT/images/prohelp-usage-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/modules/ROOT/images/prohelp-usage-light.png">
@@ -134,9 +134,10 @@ void main(string[] args) {
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 ## Key Features
 
-* **Minimalist Unboxed Layout**: Flat, column-aligned Help Blocks with a single-width `֎` line-1 start marker on TTYs — no box walls or frames, clean in terminals, pipes, redirects, and log files.
-* **Intro-First Blank Run**: Bare invocation shows the app icon slot (`◊` placeholder or custom `icon-glyph`), title, summary, description, links, `<cmd> -h`, and `help <cmd> <topic>` (plus a colorized install line when global `help` is missing) without dumping usage details.
-* **Muted Palette & Branded Output Surfaces**: 5-tier white/grey neutral priority ladder + low-saturation Sage Green, Teal, and Slate-Teal action tokens with an optional `background "#RRGGBB"` output surface (handed back cleanly on exit). Set `PROHELP_COLOR_MODE=16` to use the separate user-palette 16-color mode.
+* **Minimalist Unboxed Layout**: Flat, column-aligned Help Blocks with an unpainted blank line 1, inline single-width `֍` (`U+058D`) start marker, and trailing blank line on TTYs — no box walls or frames, clean in terminals, pipes, redirects, and log files.
+* **Intro-First Blank Run**: Bare invocation shows the optional app icon (`icon "assets/icon/app.svg"`, `icon from-exe="App.exe"`, or `icon-glyph` — omitted cleanly when unset), title, summary, description, links, `<cmd> -h`, and `help <cmd> <topic>` (plus a calm `ⓘ` install notice when global `help` is missing) without dumping usage details.
+* **Muted Palette & Branded Output Surfaces**: 5-tier white/grey neutral priority ladder + low-saturation Sage Green, Teal, and Slate-Teal action tokens with an optional `background "#RRGGBB"` output surface (handed back cleanly on exit). Explicit `SGR 24` underline reset prevents terminal resize bleed. Set `PROHELP_COLOR_MODE=16` to use the separate user-palette 16-color mode.
+* **PowerShell Native Help Interop**: `prohelp wrapper install --shell=pwsh` installs `wrapper.pwsh.ps1` (dot-source-safe `.ps1` extension), routes `help pwsh` / `help powershell` to a scrollable terminal window when a GUI is available (`--inline` prints in place), and delegates cmdlets, aliases, and `about_*` topics directly to `Microsoft.PowerShell.Core\Get-Help`.
 * **Opt-in topic windows**: `-help/interact` opens a stack of topic windows. `-help/pane` opens the single-pane viewer.
 * **1-Line Integration API**: Drop into standard application `main` entries with a single line of code.
 * **Hierarchical Globbing (`*`)**: Subtree glob extraction for targeted documentation chunks.
