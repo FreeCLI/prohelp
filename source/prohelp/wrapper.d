@@ -19,6 +19,8 @@ private string configDir() {
 }
 
 private string snippetPath(string shell) {
+    if (shell == "pwsh")
+        return buildPath(configDir(), "wrapper.pwsh.ps1");
     return buildPath(configDir(), "wrapper." ~ shell);
 }
 
@@ -112,7 +114,7 @@ EOS";
 private string pwshFunction() {
     return q"EOS
 # >>> prohelp wrapper >>>
-function help {
+function global:help {
   param([Parameter(ValueFromRemainingArguments=$true)]$Topics)
   $env:PROHELP_AS_HELP = '1'
   if (-not $Topics -or $Topics.Count -eq 0) {
@@ -120,15 +122,24 @@ function help {
     return
   }
   $name = [string]$Topics[0]
-  $cmd = Get-Command $name -ErrorAction SilentlyContinue
-  if ($cmd -and ($cmd.CommandType -eq 'Cmdlet' -or $cmd.CommandType -eq 'Function' -or $cmd.CommandType -eq 'Alias')) {
+  $low = $name.ToLowerInvariant()
+  if ($low -in @('powershell', 'pwsh', 'cmd', 'bash', 'zsh', 'fish', 'nu', 'help')) {
+    & prohelp --as-help @Topics
+    return
+  }
+  if ($low.StartsWith('about_')) {
+    Microsoft.PowerShell.Core\Get-Help @Topics
+    return
+  }
+  $cmd = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($cmd -and ($cmd.CommandType -eq 'Cmdlet' -or $cmd.CommandType -eq 'Alias' -or ($cmd.CommandType -eq 'Function' -and $cmd.Name -ne 'help'))) {
     if (-not $env:PROHELP_QUIET -and -not (Test-Path "$HOME/.config/prohelp/noticed-builtin")) {
-      Write-Host "prohelp: PowerShell topic — showing Get-Help. External PATH apps use this same help." -ForegroundColor DarkYellow
+      Write-Host "prohelp: PowerShell topic — showing Get-Help. External PATH apps use this same help; run 'help pwsh' for scrollable shell help." -ForegroundColor DarkYellow
       Write-Host "         docs: https://freecli.github.io/prohelp/shell-help.html" -ForegroundColor DarkYellow
       New-Item -ItemType Directory -Force -Path "$HOME/.config/prohelp" | Out-Null
       New-Item -ItemType File -Force -Path "$HOME/.config/prohelp/noticed-builtin" | Out-Null
     }
-    Get-Help @Topics
+    Microsoft.PowerShell.Core\Get-Help @Topics
     return
   }
   & prohelp --as-help @Topics
@@ -189,6 +200,12 @@ public int wrapperStatus() {
     writefln("  PROHELP_AS_HELP (this process): %s", s.asHelpWrapper ? "yes" : "no");
     writefln("  install marker:                 %s", s.installMarker ? "yes" : "no");
     writefln("  prohelp on PATH:                %s", s.onPath ? "yes" : "no");
+    version (Windows) {
+        auto firstHelp = findFirstExecutableOnPath("help");
+        if (firstHelp.length)
+            writefln("  first `help` on PATH:           %s%s", firstHelp,
+                s.helpAppInstalled ? "" : " (Windows cmd help shadows FreeCLI help.exe; use wrapper)");
+    }
     writefln("  looks configured:               %s", s.looksConfigured ? "yes" : "no");
     writeln();
     writeln("Docs: ", shellHelpDocsUrl);
@@ -210,6 +227,11 @@ public int wrapperInstall(string shellArg) {
 
     mkdirRecurse(configDir());
     auto snip = snippetPath(shell);
+    if (shell == "pwsh") {
+        auto stale = buildPath(configDir(), "wrapper.pwsh");
+        if (exists(stale))
+            remove(stale);
+    }
     std.file.write(snip, snippetFor(shell));
     std.file.write(markerPath(), "shell=" ~ shell ~ "\n");
 
@@ -217,7 +239,18 @@ public int wrapperInstall(string shellArg) {
     mkdirRecurse(dirName(rc));
     string block = sourceLine(shell, snip);
     string existing = exists(rc) ? readText(rc) : "";
-    if (!existing.canFind(">>> prohelp wrapper >>>")) {
+    auto startIdx = existing.indexOf("# >>> prohelp wrapper >>>");
+    enum endMark = "# <<< prohelp wrapper <<<";
+    auto endIdx = existing.indexOf(endMark);
+    if (startIdx >= 0 && endIdx > startIdx) {
+        size_t after = endIdx + endMark.length;
+        while (after < existing.length && (existing[after] == '\n' || existing[after] == '\r'))
+            after++;
+        string trimmedBlock = block.stripLeft("\r\n");
+        string updated = existing[0 .. startIdx] ~ trimmedBlock ~ existing[after .. $];
+        std.file.write(rc, updated);
+        writefln("Updated prohelp wrapper block in %s", rc);
+    } else if (startIdx < 0) {
         append(rc, block);
         writefln("Appended source block to %s", rc);
     } else {
@@ -239,6 +272,13 @@ public int wrapperUninstall(string shellArg) {
     if (exists(snip)) {
         remove(snip);
         writeln("Removed ", snip);
+    }
+    if (shell == "pwsh") {
+        auto stale = buildPath(configDir(), "wrapper.pwsh");
+        if (exists(stale)) {
+            remove(stale);
+            writeln("Removed stale ", stale);
+        }
     }
     if (exists(markerPath())) {
         remove(markerPath());
@@ -276,4 +316,10 @@ public int runWrapperCommand(string[] args) {
     if (args[0] == "uninstall") return wrapperUninstall(parseShellFlag(args[1 .. $]));
     stderr.writeln("Usage: prohelp wrapper status|install|uninstall [--shell=bash|zsh|fish|nu|pwsh]");
     return 2;
+}
+
+unittest {
+    assert(snippetPath("pwsh").endsWith(".ps1"));
+    assert(pwshFunction().canFind("function global:help"));
+    assert(sourceLine("pwsh", `C:\x\wrapper.pwsh.ps1`).canFind(". 'C:\\x\\wrapper.pwsh.ps1'"));
 }

@@ -8,6 +8,10 @@ All notable changes to the Prohelp progressive command-line help project are doc
 
 === Redesign: Neutral + Cyan Color Meaning System, Intro-Only Bare Run, Tour & Screenshots
 
+* Terminates every link underline explicitly with `SGR 24` (`\033[24m`) before `\033[0m` and `\033[K` to prevent underline bleed across trailing columns.
+* Adds a second space after `֍` and after any inline `icon-glyph` (`֍  <icon>  <name>` / `֍  <name>`) plus an unpainted trailing blank line before the next prompt on TTY output.
+* Clarifies the missing-wrapper notice when `prohelp` is already on `PATH` ("Shell `help` wrapper is not enabled yet. Run `prohelp wrapper install`…").
+* Upgrades `prohelp --as-help` and the PowerShell `help` wrapper: guards against self-recursion (skipping `thisExePath()` and matching `.shim.kdl` targets), routes `help powershell` / `help pwsh` to full `Microsoft.PowerShell.Core\Get-Help` in a new scrollable terminal window when GUI is available (pass `--inline` or `PROHELP_NO_GUI=1` for inline output), routes `cmd`/`bash`/`zsh`/`fish`/`nu`, calls `Microsoft.PowerShell.Core\Get-Help` directly for cmdlets/aliases/functions, and dispatches ProHelp-enabled PATH binaries cleanly via `-help/json` probing.
 * Switches TTY framing to an unpainted blank line 1 followed by the right-facing Armenian eternity sign `֍` (`U+058D`, ASCII `::`) inline before optional icon and app name. Removes the `◊` diamond placeholder when no icon is declared, adds `icon from-exe="..." resource-index=0` to `help.kdl` and `-help/json` so companion CLIs can reference a GUI executable's icon without embedding `.ico`, ships ProHelp's own `assets/icon/app.svg`, and removes hanging indents from wrapped `ⓘ`/status notice lines so continuation lines align flush left.
 * Switches the missing-`help` notice glyph on bare-run welcome and landing/topic footers from terracotta `✗` to single-width wireframe `ⓘ` (U+24D8, `Emoji=No`, ASCII `info:`) in calm L4 mid-grey (`#8C97A7` dark / `#5F6B7A` light), keeping muted moss `✓` and terracotta `✗` under `Conformance:` in `help info`.
 

@@ -43,11 +43,17 @@ Users who find `prohelp` without a working `help` wrapper should report it to th
 
 https://github.com/FreeCLI/prohelp/issues
 
-== Escape hatches
+== Escape hatches & native shell help
 
-* `builtin help TOPIC` / `Get-Help TOPIC` — bypass the wrapper.
+* `help powershell` / `help pwsh [topic...]` — opens full PowerShell `Get-Help` output (no `more` pager trap) in a new scrollable terminal window when a desktop GUI is available; pass `--inline` to print in the current terminal.
+* `help cmd [command]` — dispatches Windows `cmd.exe` native `help`.
+* `help bash|zsh|fish|nu [topic...]` — invokes that shell's built-in `help`.
+* `Microsoft.PowerShell.Core\Get-Help TOPIC` / `builtin help TOPIC` — bypass the wrapper directly.
+* `PROHELP_NO_GUI=1` — keep `help pwsh` inline instead of opening a new window.
 * `PROHELP_QUIET=1` — suppress notices.
 * `prohelp wrapper uninstall`
+
+On Windows, `C:\Windows\System32\help.exe` is `cmd.exe`'s help utility (not PowerShell's). Rather than touching `System32`, the PowerShell wrapper function overrides `help` cleanly inside your profile and calls `Microsoft.PowerShell.Core\Get-Help` directly while skipping self-recursion via `thisExePath()` and `.shim.kdl` checks. ProHelp-enabled executables with embedded schemas (such as `dubx`, `prohelp`, and `plush`) are detected via `-help/json` and invoked directly.
 
 == See also
 

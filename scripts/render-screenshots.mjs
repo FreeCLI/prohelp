@@ -467,7 +467,7 @@ function buildColorSystemBody(theme, mode) {
   const r = "\x1b[0m";
   const sep = `  ${p.muted}·${r}  `;
   const rows = [
-    ["L1 · Title / App name", isLight ? "#11161D" : "#F2F5F8", "Peak Bold", `${p.flag}֍${r} ${p.title}ProHelp${r} ${p.muted}0.8.0${r}`, "Eternity sign (֍) + optional app icon + peak title"],
+    ["L1 · Title / App name", isLight ? "#11161D" : "#F2F5F8", "Peak Bold", `${p.flag}֍${r}  ${p.title}ProHelp${r} ${p.muted}0.8.0${r}`, "Eternity sign (֍) + optional app icon + peak title"],
     ["L2 · Section heading", isLight ? "#242B34" : "#D6DDE5", "Primary Bold", `${p.label}Commands:${r}${sep}${p.label}Links:${r}${sep}${p.label}Usage:${r}`, "Own line + colon; structural divider"],
     ["L2 · Prose & values", isLight ? "#2D353F" : "#CFD6DE", "Primary Ink", `${p.prose}Schema-driven progressive help for CLI apps.${r}`, "Intro copy, tagline, and About values"],
     ["L3 · Operands & cues", isLight ? "#46505D" : "#AEB8C5", "Cool Silver", `${p.operand}<command>${r}${sep}${p.operand}[path]${r}${sep}${p.operand}NAME${r}`, "Substituted args & primary help cues"],

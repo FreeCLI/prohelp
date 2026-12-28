@@ -481,15 +481,17 @@ private string joinPaintedLines(string[] lines, const HelpPalette p) {
     foreach (ln; lines) {
         sb.put(p.bg);
         sb.put(ln.replace(sgrReset, sgrReset ~ p.bg));
-        sb.put("\033[K");
+        sb.put("\033[24m\033[K");
         sb.put(sgrReset);
         sb.put("\n");
     }
     return sb.data;
 }
 
-private string formatScreenOutput(string[] lines, bool leadingBlankLine, const HelpPalette p) {
-    return (leadingBlankLine ? "\n" : "") ~ joinPaintedLines(lines, p);
+private string formatScreenOutput(string[] lines, bool ttyFraming, const HelpPalette p) {
+    return ttyFraming
+        ? ("\n" ~ joinPaintedLines(lines, p) ~ "\n")
+        : joinPaintedLines(lines, p);
 }
 
 /// Optional single-width app identity icon placed after `֍` and before the app
@@ -519,7 +521,8 @@ private string styleLabel(string text, const HelpPalette p) {
 }
 
 private string styleLink(string text, const HelpPalette p) {
-    return styleWrap(p.link, text, p.enabled);
+    if (!p.enabled || !p.link.length || !text.length) return text;
+    return p.link ~ text ~ "\033[24m" ~ sgrReset;
 }
 
 /// Signature start marker (`֍` U+058D, ASCII fallback `::`) rendered inline as
@@ -749,10 +752,16 @@ private enum StatusMarkKind { ok, err, info }
 private string[] buildMissingHelpLines(InstallHint hint, int textW, bool unicode, const HelpPalette p) {
     string mark = unicode ? "\u24D8" : "info:";
     int wrapW = max(16, textW);
-    string tail = hint.isUrl
-        ? "Try installing from " ~ hint.target ~ " to use the global help system."
-        : "Try installing with `" ~ hint.target ~ "` to use the global help system.";
-    string full = mark ~ " `help` app is not installed. " ~ tail;
+    string full;
+    if (!hint.isUrl && hint.target == "prohelp wrapper install") {
+        full = mark ~ " Shell `help` wrapper is not enabled yet. Run `" ~ hint.target
+            ~ "` to activate `help <cmd>` in this shell.";
+    } else {
+        string tail = hint.isUrl
+            ? "Try installing from " ~ hint.target ~ " to use the global help system."
+            : "Try installing with `" ~ hint.target ~ "` to use the global help system.";
+        full = mark ~ " `help` app is not installed. " ~ tail;
+    }
     auto wrapped = wrapKeepingCommands(full, wrapW);
     foreach (idx, ref ln; wrapped)
         ln = styleStatusLine(ln, idx == 0, StatusMarkKind.info, unicode, p, p.operand);
@@ -833,7 +842,7 @@ private string styleStatusLine(string ln, bool firstLine, StatusMarkKind kind, b
                 else
                     break;
             }
-            sb.put(styleWrap(p.link, rest[http .. endUrl], true));
+            sb.put(styleLink(rest[http .. endUrl], p));
             pos = endUrl;
             continue;
         }
@@ -1068,16 +1077,16 @@ private void styleIdentityLines(ref string[] lines, string titlePart, string met
     }
 
     bool metaDone = !metaNeedle.length;
-    string startPrefix = startTok.length ? (startTok ~ " ") : "";
-    string iconPrefix = iconTok.length ? (iconTok ~ " ") : "";
+    string startPrefix = startTok.length ? (startTok ~ "  ") : "";
+    string iconPrefix = iconTok.length ? (iconTok ~ "  ") : "";
     string work0 = lines[0];
     string styledPrefix = "";
     if (startPrefix.length && work0.startsWith(startPrefix)) {
-        styledPrefix ~= styleWrap(p.flag, startTok, true) ~ " ";
+        styledPrefix ~= styleWrap(p.flag, startTok, true) ~ "  ";
         work0 = work0[startPrefix.length .. $];
     }
     if (iconPrefix.length && work0.startsWith(iconPrefix ~ titlePart)) {
-        styledPrefix ~= styleWrap(p.command, iconTok, true) ~ " ";
+        styledPrefix ~= styleWrap(p.command, iconTok, true) ~ "  ";
         work0 = work0[iconPrefix.length .. $];
     }
     if (work0.startsWith(titlePart)) {
@@ -1132,7 +1141,7 @@ string renderWelcome(const Command cmd, string invokedAs, string localeCode,
     string dash = dashChar(unicode);
     string startTok = startMarkerToken(effTTY, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
+    string idPrefix = (startTok.length ? startTok ~ "  " : "") ~ (iconTok.length ? iconTok ~ "  " : "");
 
     string sum = localizedSummary(cmd, localeCode);
     string desc = localizedDescription(cmd, localeCode);
@@ -1224,7 +1233,7 @@ string renderLanding(const Command cmd, string invokedAs, string localeCode,
     bool showMark = (effTTY || forceHeaderMark) && emitStartMarker;
     string startTok = startMarkerToken(showMark, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
+    string idPrefix = (startTok.length ? startTok ~ "  " : "") ~ (iconTok.length ? iconTok ~ "  " : "");
 
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
     string plainId = idPrefix ~ (sum.length
@@ -1362,7 +1371,7 @@ string renderTopics(const Command cmd, string invokedAs, string localeCode,
     string dash = dashChar(unicode);
     string startTok = startMarkerToken(effTTY, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
+    string idPrefix = (startTok.length ? startTok ~ "  " : "") ~ (iconTok.length ? iconTok ~ "  " : "");
 
     HelpRow[] rows;
     rows ~= HelpRow("usage", "The landing page: usage and every command (same as `" ~ cmdDisplay ~ " help`)", "command");
@@ -1426,7 +1435,7 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
     string dash = dashChar(unicode);
     string startTok = startMarkerToken(effTTY && emitStartMarker, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
+    string idPrefix = (startTok.length ? startTok ~ "  " : "") ~ (iconTok.length ? iconTok ~ "  " : "");
     string okMark = unicode ? "\u2713" : "yes:";
     string noMark = unicode ? "\u2717" : "no:";
 
@@ -1466,10 +1475,16 @@ string renderInfo(const Command cmd, string invokedAs, string localeCode,
             true, p.muted));
     } else {
         auto hint = globalHelpInstallHint(probe.onPath);
-        string tail = hint.isUrl
-            ? "Try installing from " ~ hint.target ~ " to use the global help system."
-            : "Try installing with `" ~ hint.target ~ "` to use the global help system.";
-        lines.put(formatMarkBlock(noMark ~ " `help` app is not installed. " ~ tail, false, p.operand));
+        if (!hint.isUrl && hint.target == "prohelp wrapper install") {
+            lines.put(formatMarkBlock(
+                noMark ~ " Shell `help` wrapper is not enabled yet. Run `" ~ hint.target ~ "` to activate `help <cmd>` in this shell.",
+                false, p.operand));
+        } else {
+            string tail = hint.isUrl
+                ? "Try installing from " ~ hint.target ~ " to use the global help system."
+                : "Try installing with `" ~ hint.target ~ "` to use the global help system.";
+            lines.put(formatMarkBlock(noMark ~ " `help` app is not installed. " ~ tail, false, p.operand));
+        }
     }
 
     lines.put("");
@@ -1517,7 +1532,7 @@ string renderTopicPage(const Command cmd, const Section sec, string[] path,
     string pathLabel = path.length ? path.join(" ") : sec.name;
     string startTok = startMarkerToken(effTTY && emitStartMarker, unicode);
     string iconTok = appIconToken(cmd, effTTY, unicode);
-    string idPrefix = (startTok.length ? startTok ~ " " : "") ~ (iconTok.length ? iconTok ~ " " : "");
+    string idPrefix = (startTok.length ? startTok ~ "  " : "") ~ (iconTok.length ? iconTok ~ "  " : "");
 
     string[] head;
     string verPart = cmd.appVersion.length ? (" " ~ cmd.appVersion) : "";
@@ -1722,6 +1737,8 @@ string renderAll(const Command cmd, string invokedAs, string localeCode,
     sb.put(renderInfo(cmd, invokedAs, localeCode, width, false, color, conformsSet, conforms, false));
     foreach (exSec; examplesSecs)
         emitTopic(exSec, [exSec.name]);
+    if (effTTY)
+        sb.put("\n");
     return sb.data;
 }
 
@@ -1807,18 +1824,25 @@ unittest {
     assert(wInstalled.canFind("help dubx <topic>"), wInstalled);
     assert(!wInstalled.canFind("app is not installed"), wInstalled);
 
-    // Welcome screen when global `help` is NOT installed (TTY).
+    // Welcome screen when global `help` is NOT installed / wrapper not enabled (TTY).
     environment["PROHELP_SIMULATE_HELP_APP"] = "0";
     auto wMissing = renderWelcome(cmd, "dubx", "en", 100, true, false);
     assert(wMissing.canFind("Type `dubx -h` for usage details"), wMissing);
     assert(wMissing.canFind("help dubx <topic>"), wMissing);
-    assert(wMissing.canFind("`help` app is not installed."), wMissing);
-    assert(wMissing.replace("\n", " ").canFind("global help system."), wMissing);
+    assert(wMissing.canFind("`help` app is not installed.") || wMissing.canFind("wrapper is not enabled yet"), wMissing);
+    assert(wMissing.replace("\n", " ").canFind("global help system.") || wMissing.replace("\n", " ").canFind("activate `help <cmd>`"), wMissing);
+
+    // Explicitly verify both missing-wrapper and missing-prohelp notice variants.
+    auto wrapNotice = buildMissingHelpLines(InstallHint("prohelp wrapper install", false), 100, true, false).join(" ");
+    assert(wrapNotice.canFind("Shell `help` wrapper is not enabled yet."), wrapNotice);
+    assert(wrapNotice.canFind("`prohelp wrapper install`"), wrapNotice);
+    auto appNotice = buildMissingHelpLines(InstallHint("https://prohelp.freecli.org", true), 100, true, false).join(" ");
+    assert(appNotice.canFind("`help` app is not installed."), appNotice);
 
     // Missing-help continuation lines never overflow textW and have no hanging indent.
     auto wNarrow = renderWelcome(cmd, "dubx", "en", 50, true, false);
     foreach (ln; wNarrow.split("\n"))
-        if (ln.canFind("global help")) {
+        if (ln.canFind("global help") || ln.canFind("activate `help")) {
             assert(displayWidthPlain(ln) <= 50, "line overflowed 50 cols: " ~ ln);
             assert(!ln.startsWith("  "), "unexpected hanging indent: " ~ ln);
         }
@@ -1859,7 +1883,7 @@ unittest {
     environment["PROHELP_THEME"] = "dark";
     auto wDark = renderWelcome(cmd, "dubx", "en", 100, true, true);
     assert(wDark.canFind("\033[48;2;10;13;18m"), wDark);     // Default dark output surface #0A0D12
-    assert(wDark.canFind("\033[K\033[0m"), wDark);            // Clean BCE handback
+    assert(wDark.canFind("\033[24m\033[K\033[0m"), wDark);     // Explicit underline-off + clean BCE handback
     assert(wDark.canFind("\033[1;38;2;242;245;248m"), wDark); // L1 title
     assert(wDark.canFind("\033[38;2;207;214;222m"), wDark);   // L2 prose
     assert(wDark.canFind("\033[38;2;174;184;197m"), wDark);   // L3 operand/cue
@@ -1877,12 +1901,12 @@ unittest {
     auto infUncheckedDark = renderInfo(cmd, "dubx", "en", 80, true, true, false, false);
     assert(infUncheckedDark.canFind("\033[38;2;196;126;124m\u2717\033[0m"), infUncheckedDark);
 
-    // Branded custom output surface & explicit custom icon glyph (follows `֍ `).
+    // Branded custom output surface & explicit custom icon glyph (2 spaces after `֍` and icon).
     cmd.backgroundColor = "#0B120F";
     cmd.iconGlyph = "\u25C9";
     auto wBrand = renderWelcome(cmd, "dubx", "en", 100, true, true);
     assert(wBrand.canFind("\033[48;2;11;18;15m"), wBrand);
-    assert(wBrand.canFind("\033[38;2;112;174;178m\u058D\033[0m\033[48;2;11;18;15m \033[1;38;2;130;191;158m\u25C9\033[0m\033[48;2;11;18;15m "), wBrand);
+    assert(wBrand.canFind("\033[38;2;112;174;178m\u058D\033[0m\033[48;2;11;18;15m  \033[1;38;2;130;191;158m\u25C9\033[0m\033[48;2;11;18;15m  "), wBrand);
     cmd.backgroundColor = "";
     cmd.iconGlyph = "";
 
@@ -1934,11 +1958,11 @@ unittest {
     auto inf2 = renderInfo(cmd, "dubx", "en", 80, false, false, true, true);
     assert(!inf2.canFind("Title"), inf2);
 
-    // URL-mode missing-help line has no backticks around the URL and uses `info:` in ASCII.
+    // URL-mode missing-help line has no backticks around the URL, closes underline with SGR 24, and uses `info:` in ASCII.
     auto urlLines = buildMissingHelpLines(InstallHint("https://prohelp.freecli.org", true), 88, true, true);
     auto joined = urlLines.join(" ");
     assert(!joined.canFind("`https://"), joined);
-    assert(joined.canFind("\033[4;36mhttps://prohelp.freecli.org\033[0m"), joined);
+    assert(joined.canFind("\033[4;36mhttps://prohelp.freecli.org\033[24m\033[0m"), joined);
     auto asciiLines = buildMissingHelpLines(InstallHint("https://prohelp.freecli.org", true), 88, false, false);
     assert(asciiLines.length > 0 && asciiLines[0].startsWith("info: "), asciiLines.join("\n"));
 
@@ -1963,27 +1987,30 @@ unittest {
 
     assert(renderStartMarker(false, false) == "::");
 
+    assert(wInstalled.startsWith("\n") && wInstalled.endsWith("\n\n"), wInstalled);
     assert(wInstalled.split("\n")[0] == "", wInstalled);
-    assert(wInstalled.split("\n")[1].startsWith("\u058D dubx"), wInstalled);
+    assert(wInstalled.split("\n")[1].startsWith("\u058D  dubx"), wInstalled);
     assert(!wInstalled.canFind("\u25CA"), wInstalled);
+    assert(!wPipe.startsWith("\n") && !wPipe.endsWith("\n\n"), wPipe);
     assert(wPipe.split("\n")[0] != "", wPipe);
     assert(!wPipe.canFind("\u058D") && !wPipe.canFind("\u25CA"), wPipe);
     assert(!l.split("\n")[0].startsWith("::"), l);
-    assert(p1.split("\n")[0] == "" && p1.split("\n")[1].startsWith("\u058D dubx"), p1);
-    assert(p2.split("\n")[0] == "" && p2.split("\n")[1].startsWith("\u058D dubx"), p2);
+    assert(p1.split("\n")[0] == "" && p1.split("\n")[1].startsWith("\u058D  dubx"), p1);
+    assert(p2.split("\n")[0] == "" && p2.split("\n")[1].startsWith("\u058D  dubx"), p2);
     auto tpTty = renderTopics(cmd, "dubx", "en", 80, true, false);
-    assert(tpTty.split("\n")[0] == "" && tpTty.split("\n")[1].startsWith("\u058D dubx"), tpTty);
+    assert(tpTty.split("\n")[0] == "" && tpTty.split("\n")[1].startsWith("\u058D  dubx"), tpTty);
     assert(!tp.split("\n")[0].startsWith("::"), tp);
-    assert(inf.split("\n")[0] == "" && inf.split("\n")[1].startsWith("\u058D dubx"), inf);
+    assert(inf.split("\n")[0] == "" && inf.split("\n")[1].startsWith("\u058D  dubx"), inf);
     assert(!inf2.split("\n")[0].startsWith("::"), inf2);
     auto pgTty = renderTopicPage(cmd, srch, ["search"], "dubx", "en", 80, 40, true, false, 1);
-    assert(pgTty.split("\n")[0] == "" && pgTty.split("\n")[1].startsWith("\u058D dubx"), pgTty);
+    assert(pgTty.split("\n")[0] == "" && pgTty.split("\n")[1].startsWith("\u058D  dubx"), pgTty);
     auto pgPipe = renderTopicPage(cmd, srch, ["search"], "dubx", "en", 80, 40, false, false, 1);
     assert(!pgPipe.split("\n")[0].startsWith("::"), pgPipe);
 
     auto allTty = renderAll(cmd, "dubx", "en", 80, true, false, true, true);
+    assert(allTty.startsWith("\n") && allTty.endsWith("\n\n"), allTty);
     auto allLines = allTty.split("\n");
-    assert(allLines[0] == "" && allLines[1].startsWith("\u058D dubx"), allTty);
+    assert(allLines[0] == "" && allLines[1].startsWith("\u058D  dubx"), allTty);
     size_t markerCount = 0;
     foreach (ln; allLines)
         if (ln.canFind("\u058D")) markerCount++;

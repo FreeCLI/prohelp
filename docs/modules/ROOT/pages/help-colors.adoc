@@ -75,20 +75,20 @@ image::prohelp-color-system-light.png["ProHelp Color Meaning System roles and ap
 |`#266C73`
 
 |Link / URL
-|`https://prohelp.freecli.org` (excluding trailing punctuation)
+|`https://prohelp.freecli.org` (excluding trailing punctuation; closed with `SGR 24` + `SGR 0`)
 |muted slate-teal underline
 |`#76A6BD`
 |`#2E627E`
 
 |Start marker
 |`֍` (U+058D, ASCII: `::`)
-|single-width teal glyph before optional icon/name (after blank line 1 on TTY)
+|single-width teal glyph + 2 spaces before optional icon/name (blank line 1 + trailing blank line on TTY)
 |`#70AEB2`
 |`#266C73`
 
 |App icon slot
 |`icon-glyph` (or omitted when unset)
-|single-width icon after `֍` and before app name (no placeholder diamond)
+|single-width icon + 2 spaces after `֍` and before app name (no placeholder diamond)
 |`#82BF9E`
 |`#2D7552`
 
