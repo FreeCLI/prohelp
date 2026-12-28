@@ -22,7 +22,7 @@ Progressive & Professional Help CLI Interceptor and Library.<br />
 
 The standard command-line help interface (`--help` or `help`) is broken. It dumps massive walls of unreadable text — and shell `help` refuses to cover PATH binaries.
 
-**Prohelp** is a progressive help specification and reference library: a *professional-grade*, minimalist unboxed terminal documentation system with an intro-first bare-run screen, a constrained Neutral + Cyan color meaning system (leaving Green, Yellow, Red, Blue, and Magenta open for apps), locale-aware rendering, and an optional full-screen TUI. It also installs a shell **`help` function** (bash/zsh/fish/nu/pwsh — not cmd) that keeps builtin help for builtins and routes PATH topics through prohelp/man/info.
+**Prohelp** is a progressive help specification and reference library: a *professional-grade*, minimalist unboxed terminal documentation system with an intro-first bare-run screen, a 5-tier white/grey priority ladder with low-saturation Sage Green / Teal / Slate-Teal action colors, an optional app-controlled output background surface (plus a separate user-palette `PROHELP_COLOR_MODE=16` mode), locale-aware rendering, and an optional full-screen TUI. It also installs a shell **`help` function** (bash/zsh/fish/nu/pwsh — not cmd) that keeps builtin help for builtins and routes PATH topics through prohelp/man/info.
 
 Docs for the wrapper: https://freecli.github.io/prohelp/shell-help.html
 
@@ -49,28 +49,21 @@ dub build -c executable
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/modules/ROOT/images/prohelp-welcome-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/modules/ROOT/images/prohelp-welcome-light.png">
-  <img alt="ProHelp redesigned blank-run welcome screen showing help installed and not-installed states" src="docs/modules/ROOT/images/prohelp-welcome-dark.png">
+  <img alt="ProHelp blank-run welcome screen showing help installed and not-installed states" src="docs/modules/ROOT/images/prohelp-welcome-dark.png">
 </picture>
 
-<p><strong>Usage (<code>-h</code>), topics directory, and info page</strong> — minimalist unboxed columns:</p>
+<p><strong>Usage (<code>-h</code>), topics directory, and info page</strong> — minimalist unboxed columns with <code>֎</code> start marker and <code>◊</code> app icon slot:</p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/modules/ROOT/images/prohelp-usage-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/modules/ROOT/images/prohelp-usage-light.png">
   <img alt="ProHelp usage landing page, topic directory, and conformance info page" src="docs/modules/ROOT/images/prohelp-usage-dark.png">
 </picture>
 
-<p><strong>Color Meaning System</strong> — Neutral structure + Cyan actions, reserving other hues for apps:</p>
+<p><strong>Color Meaning System</strong> — 5-tier white/grey ladder, low-saturation Sage Green / Teal / Slate-Teal interactive tokens, and branded output surface:</p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/modules/ROOT/images/prohelp-color-system-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/modules/ROOT/images/prohelp-color-system-light.png">
   <img alt="ProHelp Color Meaning System roles and app-reserved hues" src="docs/modules/ROOT/images/prohelp-color-system-dark.png">
-</picture>
-
-<p><strong>Legacy vs 0.8.0 vs Redesigned comparison</strong> — run the live ANSI tour in your own terminal with <code>pwsh -File scripts/tour.ps1</code>:</p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/modules/ROOT/images/prohelp-comparison-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/modules/ROOT/images/prohelp-comparison-light.png">
-  <img alt="Comparison of legacy boxed help, ProHelp 0.8.0, and redesigned ProHelp" src="docs/modules/ROOT/images/prohelp-comparison-dark.png">
 </picture>
 
 ## Usage
@@ -141,9 +134,9 @@ void main(string[] args) {
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 ## Key Features
 
-* **Minimalist Unboxed Layout**: Flat, column-aligned Help Blocks with no box walls or frames — clean in terminals, pipes, redirects, and log files.
-* **Intro-First Blank Run**: Bare invocation shows the tool title, summary, description, links, `<cmd> -h`, and `help <cmd> <topic>` (plus a colorized install line when global `help` is missing) without dumping usage details.
-* **Constrained Color Meaning System**: Neutral ink (bold/normal/faint) for structure + Cyan family for commands, flags, and links, leaving Yellow, Blue, Magenta, and Green/Red prose free for individual apps.
+* **Minimalist Unboxed Layout**: Flat, column-aligned Help Blocks with a single-width `֎` line-1 start marker on TTYs — no box walls or frames, clean in terminals, pipes, redirects, and log files.
+* **Intro-First Blank Run**: Bare invocation shows the app icon slot (`◊` placeholder or custom `icon-glyph`), title, summary, description, links, `<cmd> -h`, and `help <cmd> <topic>` (plus a colorized install line when global `help` is missing) without dumping usage details.
+* **Muted Palette & Branded Output Surfaces**: 5-tier white/grey neutral priority ladder + low-saturation Sage Green, Teal, and Slate-Teal action tokens with an optional `background "#RRGGBB"` output surface (handed back cleanly on exit). Set `PROHELP_COLOR_MODE=16` to use the separate user-palette 16-color mode.
 * **Opt-in topic windows**: `-help/interact` opens a stack of topic windows. `-help/pane` opens the single-pane viewer.
 * **1-Line Integration API**: Drop into standard application `main` entries with a single line of code.
 * **Hierarchical Globbing (`*`)**: Subtree glob extraction for targeted documentation chunks.

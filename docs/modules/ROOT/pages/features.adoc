@@ -1,12 +1,13 @@
 = Features
-:description: Progressive disclosure, TUI, locales, and line budgets.
+:description: Minimalist unboxed help blocks, intro-first welcome screens, muted palette, app icon slot, branded output surfaces, TUI, and locales.
 
-* *Default Static Box Zoning* — Unicode-boxed panels when the console is UTF-8 (or when output is piped); ASCII `+|-` fallback on legacy Windows OEM code pages. Opt out/in with `PROHELP_ASCII=1` / `PROHELP_UNICODE=1`.
+* *Minimalist Unboxed Help Blocks* — flat, column-aligned terminal documentation with a single-width `֎` line-1 start marker on TTYs (ASCII `::` via `PROHELP_ASCII=1`). No box walls or frame clutter; clean in pipes, redirects, CI logs, and AI agents.
+* *Intro-First Blank Run* — bare invocation shows the app icon slot, title, summary, description, standardized links, `<cmd> -h`, and global `help <cmd> <topic>` (plus an install notice when `help` is missing or shadowed) without dumping usage tables.
+* *Muted Palette & Branded Output Surfaces* — 5-tier white/grey priority ladder + low-saturation Sage Green / Teal / Slate-Teal action colors and optional `background "#RRGGBB"` output surface (handed back cleanly on exit). Set `PROHELP_COLOR_MODE=16` for strict user-palette 16-color mode.
+* *App Icon Slot* — declare `icon "assets/icon/app.svg"` (and optional single-width `icon-glyph`) in `help.kdl` to render an inline identity icon before the app name (`◊` placeholder when unset).
 * *Opt-in topic windows* — `-help/interact` opens a stack of topic windows. `-help/pane` opens the single-pane viewer. See xref:windows.adoc[Topic windows].
-* *1-Line Integration API* — first-pass argument filtering into standard `main` entries.
-* *Hierarchical Globbing (`*`)* — subtree extraction for scripts and agents (e.g. `tar -help/text operations *`).
+* *1-Line Integration API* — `interceptHelp(args)` returns consumed status and exit code (`0` help, `2` usage error).
+* *Hierarchical Globbing (`*` / `all`)* — full-tree text output for scripts and agents (e.g. `prohelp help all`).
 * *Multilingual Localization* — OS locale, then English. `-lang de` selects a language. See xref:compatibility.adoc[Compatibility].
-* *Sliding-scale Line Budgets* — strict screen boundaries (20-line Level 0 menu budget).
-* *Document schemas* — author progressive help as `help.md` / `help.adoc` / `help.cmk` with frontmatter, or keep the structured `help.kdl` (KDL 2; `help.sdl` still loads and is deprecated).
-* *content-ref bodies* — pull section text from AsciiDoc, Markdown, or CentrMark (`.cmk`) sources.
-* *Essential metadata notices* — warn only when `homepage` / `docs` / `issues` are empty; nudge feature requests when a PATH command has no prohelp schema.
+* *Document schemas* — author progressive help as `help.kdl` (KDL 2; `help.sdl` still loads and is deprecated) or as `help.md` / `help.adoc` / `help.cmk` with frontmatter.
+* *Global `help` wrapper* — `prohelp wrapper install` extends shell `help` to PATH binaries. See xref:global-help.adoc[Global help].

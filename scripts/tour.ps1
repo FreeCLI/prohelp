@@ -71,7 +71,8 @@ Header "7. Redesigned Topics Directory" "prohelp help topics"
 Header "8. Redesigned Info Page" "prohelp help info"
 & $Exe help info
 
-Header "9. Color Meaning System & App-Reserved Hues" "5-tier neutral ladder + low-sat Sage Green / Teal / Slate-Teal leaves vivid app hues free"
+Header "9. Color Meaning System & App-Reserved Hues" "5-tier neutral ladder + low-sat Sage / Teal / Slate-Teal + optional branded output surface"
+Write-Host ("  $ESC[38;2;112;174;178m֎$ESC[0m line-1 start marker   $ESC[38;2;112;174;178m◊$ESC[0m $ESC[1;38;2;242;245;248mApp Icon + L1 Title$ESC[0m   $ESC[48;2;10;13;18m output surface bg $ESC[0m  (off with PROHELP_COLOR_MODE=16)")
 Write-Host ("  $ESC[1;38;2;242;245;248mL1 Title$ESC[0m  $ESC[1;38;2;214;221;229mL2 Heading:$ESC[0m  $ESC[38;2;207;214;222mL2 Prose$ESC[0m  $ESC[38;2;174;184;197mL3 <arg>$ESC[0m  $ESC[38;2;140;151;167mL4 Description$ESC[0m  $ESC[38;2;109;121;138mL5 Metadata$ESC[0m")
 Write-Host ("  Actions:  $ESC[1;38;2;130;191;158mCommand (Sage)$ESC[0m   $ESC[38;2;112;174;178m--flag (Teal)$ESC[0m   $ESC[4;38;2;118;166;189mhttps://link (Slate-Teal)$ESC[0m   $ESC[38;2;126;184;142m✓$ESC[0m $ESC[38;2;196;126;124m✗$ESC[0m")
 Write-Host ("  Free for apps:  $ESC[33mYellow/Amber$ESC[0m  $ESC[38;2;217;140;74mOrange$ESC[0m  $ESC[31mRed prose$ESC[0m  $ESC[35mPurple/Magenta$ESC[0m  $ESC[34mVivid Blue$ESC[0m  $ESC[32mVivid Green prose$ESC[0m")

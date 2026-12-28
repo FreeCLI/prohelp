@@ -18,7 +18,8 @@ Revision 2 (00:42 the same day) stopped the interactive view from being a pager 
 == Decisions
 
 . *The landing page is the usage topic.* `<cmd> help` (and `<cmd>` alone, <<bare>>) prints, in this order: start marker (TTY only), identity, the topics pointer, usage, every command section, the footer.
-. *Start marker on TTY output.* Every TTY screen opens with a 1-line stepped cyan/neutral marker (`▫▪▸ ━━─────────┄`; ASCII fallback `.:> ==----------` via `PROHELP_ASCII=1`) as line 1 so outputs stand out in long scrollback in traditional shells. Piped and redirected output omits it.
+. *Start marker on TTY output.* Every TTY screen opens with the single-width Consolas-native glyph `֎` (U+058E; ASCII fallback `::` via `PROHELP_ASCII=1`) as line 1 so outputs stand out in long scrollback in traditional shells. Piped and redirected output omits it.
+. *App icon prefix on TTY identity lines.* Each identity line renders an inline single-width icon before the app name (custom `icon-glyph` from `help.kdl`, or the neutral wireframe diamond `◊` placeholder when unset). Piped output omits it.
 . *The command list is static.* Every section and every command prints, in the same order (`depends-on`), at every terminal size. Nothing folds and nothing is culled.
 . *Topics are documents.* A topic is an in-depth page, the depth of a man page, that a reader finds through `<cmd> help topics` and opens with `<cmd> help <topic>`. Topics never print on the landing page. Examples are a topic, listed last.
 . *Sections are labels inside a topic.* "Core PATH commands" is a section of the usage topic, not a topic. Section labels are grey.
@@ -102,11 +103,9 @@ The marks are U+2713 and U+2717, not the emoji ✔️ and ❌: those are two col
 
 Tools that prefer the full landing page on bare run set `bare "help"`.
 
-image::prohelp-welcome-dark.png["ProHelp redesigned blank-run welcome screen (dark theme)"]
+image::prohelp-welcome-dark.png["ProHelp blank-run welcome screen showing installed and not-installed global help states"]
 
-image::prohelp-welcome-light.png["ProHelp redesigned blank-run welcome screen (light theme)"]
-
-image::prohelp-comparison-dark.png["Side-by-side evolution from legacy boxed help to ProHelp 0.8.0 and redesigned output"]
+image::prohelp-welcome-light.png["ProHelp blank-run welcome screen (light theme)"]
 
 The exception is a program designed to act on the current state of the system with no input, as `ls` lists the current folder or a REPL starts. Its author declares that in the help file (`bare "acts"`), and the bare program keeps doing its job. `prohelp check` lists the declaration so it is a visible choice, not an accident of the host's argument parsing.
 

@@ -103,6 +103,23 @@ prohelp migrate help.sdl --stdout
 
 SDL comments are not carried over; `migrate` says how many comment lines it saw. After migrating, embed `help.kdl` with the `"help.kdl"` label, run `prohelp check help.kdl`, and delete `help.sdl`.
 
+== App icons and output surface (`icon`, `icon-glyph`, `background`)
+
+Apps can declare an identity icon asset and an optional output background surface directly on the root `command` node in `help.kdl`:
+
+[source,kdl]
+----
+command "myapp" {
+    icon "assets/icon/app.svg"
+    icon-glyph "◆"            // optional single-width fallback glyph (default: `◊`)
+    background "#0A0D12"      // optional #RRGGBB output block background
+}
+----
+
+* When `icon` and `icon-glyph` are omitted, TTY output displays the single-width wireframe diamond placeholder (`◊`, ASCII `*`) before the app name. `prohelp check` reports an `info` note (not a warning) reminding authors how to wire an icon.
+* `background` paints the app's output block in default themed TrueColor mode and hands control cleanly back to the terminal after every line (`\033[K\033[0m`). It is ignored in `PROHELP_COLOR_MODE=16` (user-palette mode).
+* See the FreeCLI link:https://docs.freecli.org/shell-architecture/cli-app-icons.html[CLI App Icons] design note for the per-app single-glyph font strategy and host discovery order.
+
 == Whole-document Markdown / AsciiDoc / CentrMark
 
 Author the **entire** schema as one of:

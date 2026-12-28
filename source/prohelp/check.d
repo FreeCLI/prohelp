@@ -113,6 +113,14 @@ void checkCommand(ref CheckReport report, Command cmd) {
         add(report, FindingLevel.error, "command",
             "bare must be \"welcome\", \"help\", or \"acts\" (got '" ~ cmd.bareMode ~ "')");
 
+    if (cmd.backgroundColor.length && !isHexColor6(cmd.backgroundColor))
+        add(report, FindingLevel.warning, "command",
+            "`background` should be a 6-digit hex color like \"#0A0D12\" (got '" ~ cmd.backgroundColor ~ "')");
+
+    if (looksEmpty(cmd.iconPath) && looksEmpty(cmd.iconGlyph))
+        add(report, FindingLevel.info, "command",
+            "no app icon declared — set `icon \"assets/icon/app.svg\"` (or `icon-glyph`) in help.kdl; see `prohelp help meta`");
+
     if (cmd.usageLines.length > 4)
         add(report, FindingLevel.warning, "command",
             "usage has more than 4 rows (" ~ cmd.usageLines.length.to!string ~ "); keep root usage concise");
@@ -189,6 +197,15 @@ void checkOptionSyntax(ref CheckReport report, Command cmd) {
         add(report, FindingLevel.info, "command", "NS-15: long option '" ~ name
             ~ "' is spelled only as '--" ~ name ~ "'; '-" ~ name
             ~ "' is read as a bundle of declared short options");
+}
+
+private bool isHexColor6(string s) {
+    if (s.length != 7 || s[0] != '#') return false;
+    foreach (c; s[1 .. $]) {
+        bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        if (!ok) return false;
+    }
+    return true;
 }
 
 private bool isAllDigits(string s) {

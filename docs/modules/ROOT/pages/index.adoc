@@ -4,7 +4,9 @@
 The standard command-line help interface (`--help` or `help`) is broken.
 It dumps massive walls of unreadable text.
 
-*Prohelp* is a progressive help specification and reference library: a *professional-grade*, minimalist unboxed terminal documentation system with an intro-first bare-run screen, a constrained Neutral + Cyan color meaning system (leaving Green, Yellow, Red, Blue, and Magenta open for apps), locale-aware rendering, and an optional full-screen TUI. See xref:help-blocks.adoc[Help blocks] and xref:help-colors.adoc[Help colors].
+*Prohelp* is a progressive help specification and reference library: a *professional-grade*, minimalist unboxed terminal documentation system with an intro-first bare-run screen, a 5-tier white/grey priority ladder with low-saturation Sage Green / Teal / Slate-Teal action colors, an optional app-controlled output background surface (plus `PROHELP_COLOR_MODE=16` user-palette mode), an inline app icon slot (`◊` placeholder or custom icon), locale-aware rendering, and an optional full-screen TUI. See xref:help-blocks.adoc[Help blocks] and xref:help-colors.adoc[Help colors].
+
+image::prohelp-welcome-dark.png["ProHelp blank-run welcome screen showing installed and not-installed global help states"]
 
 Prohelp is *not* a full command-line application framework.
 It solves progressive *help* only.

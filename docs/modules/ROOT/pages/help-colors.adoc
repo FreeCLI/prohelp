@@ -17,7 +17,7 @@ image::prohelp-color-system-light.png["ProHelp Color Meaning System roles and ap
 . *5-tier neutral priority layering.* Title (`L1`) anchors the screen, headings and body prose (`L2`) carry reading content, operands and primary cues (`L3`) bridge syntax and guidance, row descriptions and conformance notes (`L4`) step back, and metadata keys, version suffixes, dashes, backticks, and footer chrome (`L5`) sit quietly in the background.
 . *Low-saturation analogous action family.* Commands (muted sage green), flags (muted teal), and links (muted slate-teal) sit next to each other on the color wheel so related clickable/typeable tokens read as a cohesive family without overpowering terminal content.
 . *Single-glyph status marks only.* `✓` (muted moss green) and `✗` (muted terracotta rose) color only the one glyph — never full lines of prose.
-. *Adaptive TrueColor + ANSI-16 fallback.* ProHelp emits 24-bit RGB palettes tuned for Dark and Light themes (`PROHELP_THEME=dark|light`, or auto-detected via `COLORFGBG`) on TrueColor terminals (including Windows Terminal, VS Code, WezTerm, Kitty, Ghostty, iTerm2, Alacritty, and ConHost VT). Set `PROHELP_COLOR_MODE=16` to force the 16-color ANSI fallback (`1;32` green commands, `36` cyan/teal flags, `4;36` underlined cyan/teal links).
+. *Adaptive TrueColor + Branded Output Surface vs. User-16 Mode.* By default (**themed mode**), ProHelp emits 24-bit RGB palettes tuned for Dark and Light themes (`PROHELP_THEME=dark|light`, or auto-detected via `COLORFGBG`) and paints an optional output surface background (default `#0A0D12` dark / `#F8FAFC` light, or `background "#RRGGBB"` in `help.kdl`), handed cleanly back to the terminal with `\033[K\033[0m` on every line. Set `PROHELP_COLOR_MODE=16` (or `user16`) to use the separate 16-color ANSI mode that strictly respects the user's terminal palette and background (`1;32` green commands, `36` cyan/teal flags, `4;36` underlined cyan/teal links).
 . *Precedence.* `NO_COLOR` (off) > `FORCE_COLOR` / `CLICOLOR_FORCE` (on) > `TERM=dumb` (off) > TTY detection.
 
 == Roles
@@ -81,10 +81,22 @@ image::prohelp-color-system-light.png["ProHelp Color Meaning System roles and ap
 |`#2E627E`
 
 |Start marker
-|`▫▪▸ ━━─────────┄` (ASCII: `.:> ==----------`)
-|stepped L5 / teal / sage (TTY line 1 only)
-|`#6D798A` / `#70AEB2` / `#82BF9E`
-|`#737F8E` / `#266C73` / `#2D7552`
+|`֎` (ASCII: `::`)
+|single-width teal glyph (TTY line 1 only)
+|`#70AEB2`
+|`#266C73`
+
+|App icon slot
+|`◊` placeholder (or `icon-glyph`)
+|single-width icon before app name (TTY only)
+|`#70AEB2` / `#82BF9E`
+|`#266C73` / `#2D7552`
+
+|Output surface (`bg`)
+|`background "#RRGGBB"`
+|imposed block surface via BCE; off in `PROHELP_COLOR_MODE=16`
+|`#0A0D12`
+|`#F8FAFC`
 
 |Status glyph only
 |`✓` and `✗` (ASCII: `yes:` / `no:`)

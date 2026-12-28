@@ -21,6 +21,8 @@ function parseArgs(argv) {
     exe: path.join(repoRoot, process.platform === "win32" ? "prohelp.exe" : "prohelp"),
     beforeDir: "",
     outDir: path.join(repoRoot, "docs", "modules", "ROOT", "images"),
+    siteImagesDir: path.join(repoRoot, "site", "public", "images"),
+    includeComparison: false,
     cols: "88",
   };
   for (let i = 0; i < argv.length; i++) {
@@ -28,6 +30,8 @@ function parseArgs(argv) {
     if (a === "--exe" && argv[i + 1]) args.exe = path.resolve(argv[++i]);
     else if (a === "--before-dir" && argv[i + 1]) args.beforeDir = path.resolve(argv[++i]);
     else if (a === "--out-dir" && argv[i + 1]) args.outDir = path.resolve(argv[++i]);
+    else if (a === "--site-images-dir" && argv[i + 1]) args.siteImagesDir = path.resolve(argv[++i]);
+    else if (a === "--include-comparison") args.includeComparison = true;
     else if (a === "--cols" && argv[i + 1]) args.cols = argv[++i];
   }
   return args;
@@ -91,52 +95,71 @@ function escapeHtml(s) {
 }
 
 function ansiToHtml(text) {
-  const re = /\x1b\[([0-9;]*)m/g;
-  let state = { bold: false, dim: false, underline: false, fg: null, rgb: null };
-  let out = "";
-  let last = 0;
+  const renderLine = (line) => {
+    const bgMatch = /^\x1b\[48;2;(\d+);(\d+);(\d+)m/.exec(line);
+    const hasEl = line.includes("\x1b[K");
+    const lineBg = bgMatch && hasEl ? `rgb(${bgMatch[1]},${bgMatch[2]},${bgMatch[3]})` : null;
+    const cleaned = line.replace(/\x1b\[K/g, "");
+    const re = /\x1b\[([0-9;]*)m/g;
+    let state = { bold: false, dim: false, underline: false, fg: null, rgb: null, bg: null };
+    let out = "";
+    let last = 0;
 
-  const spanOpen = () => {
-    const cls = [];
-    if (state.bold) cls.push("a-b");
-    if (state.dim) cls.push("a-d");
-    if (state.underline) cls.push("a-u");
-    if (state.fg) cls.push(`a-${state.fg}`);
-    const style = state.rgb ? ` style="color:${state.rgb}"` : "";
-    return cls.length || style ? `<span${cls.length ? ` class="${cls.join(" ")}"` : ""}${style}>` : "";
-  };
+    const spanOpen = () => {
+      const cls = [];
+      const styles = [];
+      if (state.bold) cls.push("a-b");
+      if (state.dim) cls.push("a-d");
+      if (state.underline) cls.push("a-u");
+      if (state.fg) cls.push(`a-${state.fg}`);
+      if (state.rgb) styles.push(`color:${state.rgb}`);
+      if (state.bg && !lineBg) styles.push(`background:${state.bg}`);
+      return cls.length || styles.length
+        ? `<span${cls.length ? ` class="${cls.join(" ")}"` : ""}${styles.length ? ` style="${styles.join(";")}"` : ""}>`
+        : "";
+    };
 
-  const emitChunk = (chunk) => {
-    if (!chunk) return;
-    const open = spanOpen();
-    out += open ? `${open}${escapeHtml(chunk)}</span>` : escapeHtml(chunk);
-  };
+    const emitChunk = (chunk) => {
+      if (!chunk) return;
+      const open = spanOpen();
+      out += open ? `${open}${escapeHtml(chunk)}</span>` : escapeHtml(chunk);
+    };
 
-  let m;
-  while ((m = re.exec(text)) !== null) {
-    emitChunk(text.slice(last, m.index));
-    const codes = m[1] ? m[1].split(";").map((n) => parseInt(n, 10)) : [0];
-    for (let i = 0; i < codes.length; i++) {
-      const c = codes[i];
-      if (c === 0 || Number.isNaN(c)) state = { bold: false, dim: false, underline: false, fg: null, rgb: null };
-      else if (c === 1) state.bold = true;
-      else if (c === 2) state.dim = true;
-      else if (c === 4) state.underline = true;
-      else if (c === 22) { state.bold = false; state.dim = false; }
-      else if (c === 24) state.underline = false;
-      else if (c === 38 && codes[i + 1] === 2 && i + 4 < codes.length) {
-        state.fg = null;
-        state.rgb = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`;
-        i += 4;
+    let m;
+    while ((m = re.exec(cleaned)) !== null) {
+      emitChunk(cleaned.slice(last, m.index));
+      const codes = m[1] ? m[1].split(";").map((n) => parseInt(n, 10)) : [0];
+      for (let i = 0; i < codes.length; i++) {
+        const c = codes[i];
+        if (c === 0 || Number.isNaN(c)) state = { bold: false, dim: false, underline: false, fg: null, rgb: null, bg: null };
+        else if (c === 1) state.bold = true;
+        else if (c === 2) state.dim = true;
+        else if (c === 4) state.underline = true;
+        else if (c === 22) { state.bold = false; state.dim = false; }
+        else if (c === 24) state.underline = false;
+        else if (c === 38 && codes[i + 1] === 2 && i + 4 < codes.length) {
+          state.fg = null;
+          state.rgb = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`;
+          i += 4;
+        }
+        else if (c === 48 && codes[i + 1] === 2 && i + 4 < codes.length) {
+          state.bg = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`;
+          i += 4;
+        }
+        else if (c === 39) { state.fg = null; state.rgb = null; }
+        else if (c === 49) { state.bg = null; }
+        else if (c >= 30 && c <= 37) { state.rgb = null; state.fg = `c${c}`; }
+        else if (c >= 90 && c <= 97) { state.rgb = null; state.fg = `c${c}`; }
       }
-      else if (c === 39) { state.fg = null; state.rgb = null; }
-      else if (c >= 30 && c <= 37) { state.rgb = null; state.fg = `c${c}`; }
-      else if (c >= 90 && c <= 97) { state.rgb = null; state.fg = `c${c}`; }
+      last = re.lastIndex;
     }
-    last = re.lastIndex;
-  }
-  emitChunk(text.slice(last));
-  return out;
+    emitChunk(cleaned.slice(last));
+    if (lineBg) {
+      return `<span class="tty-bg" style="background:${lineBg}">${out || " "}</span>`;
+    }
+    return out + "\n";
+  };
+  return text.split("\n").map(renderLine).join("").replace(/\n$/, "");
 }
 
 const THEMES = {
@@ -278,6 +301,7 @@ function baseCss(t) {
       overflow: hidden;
     }
     .prompt { color: ${t.subtext}; }
+    .tty-bg { display: block; margin: 0 -20px; padding: 0 20px; min-height: 1.48em; }
     .a-b { font-weight: 700; }
     .a-d { color: ${t.dim}; opacity: ${t === THEMES.dark ? "0.92" : "0.95"}; }
     .a-u { text-decoration: underline; text-underline-offset: 2px; }
@@ -338,6 +362,7 @@ function baseCss(t) {
       font-size: 12.5px;
       font-family: Consolas, monospace;
       color: ${t.fg};
+      white-space: nowrap;
     }
     .hue-dot { width: 11px; height: 11px; border-radius: 50%; }
   `;
@@ -358,7 +383,8 @@ function termCard(title, cmd, ansiBody, theme, badge = "", isNew = false) {
         </div>
         <span class="cmd">${escapeHtml(cmd)}</span>
       </div>
-      <pre class="tty"><span class="prompt">$ ${escapeHtml(cmd)}</span>\n${ansiToHtml(ansiBody)}</pre>
+      <pre class="tty"><span class="prompt">$ ${escapeHtml(cmd)}</span>
+${ansiToHtml(ansiBody)}</pre>
     </section>
   `;
 }
@@ -441,7 +467,7 @@ function buildColorSystemBody(theme, mode) {
   const r = "\x1b[0m";
   const sep = `  ${p.muted}·${r}  `;
   const rows = [
-    ["L1 · Title / App name", isLight ? "#11161D" : "#F2F5F8", "Peak Bold", `${p.title}ProHelp${r} ${p.muted}0.8.0${r}`, "Highest priority anchor on the screen"],
+    ["L1 · Title / App name", isLight ? "#11161D" : "#F2F5F8", "Peak Bold", `${p.flag}◊${r} ${p.title}ProHelp${r} ${p.muted}0.8.0${r}`, "App icon placeholder (◊) + highest priority anchor"],
     ["L2 · Section heading", isLight ? "#242B34" : "#D6DDE5", "Primary Bold", `${p.label}Commands:${r}${sep}${p.label}Links:${r}${sep}${p.label}Usage:${r}`, "Own line + colon; structural divider"],
     ["L2 · Prose & values", isLight ? "#2D353F" : "#CFD6DE", "Primary Ink", `${p.prose}Schema-driven progressive help for CLI apps.${r}`, "Intro copy, tagline, and About values"],
     ["L3 · Operands & cues", isLight ? "#46505D" : "#AEB8C5", "Cool Silver", `${p.operand}<command>${r}${sep}${p.operand}[path]${r}${sep}${p.operand}NAME${r}`, "Substituted args & primary help cues"],
@@ -450,7 +476,8 @@ function buildColorSystemBody(theme, mode) {
     ["Command / verb", isLight ? "#2D7552" : "#82BF9E", "Muted Sage Bold", `${p.cmd}prohelp help${r}${sep}${p.cmd}help tar extract${r}`, "Primary interactive action (analogous green)"],
     ["Flag / option", isLight ? "#266C73" : "#70AEB2", "Muted Teal", `${p.flag}--strict${r}${sep}${p.flag}--name${r}${sep}${p.flag}-h${r}`, "Related modifier (green-blue neighbor)"],
     ["Link / URL", isLight ? "#2E627E" : "#76A6BD", "Slate-Teal Underline", `${p.link}https://prohelp.freecli.org${r}`, "External target (cool teal-blue neighbor)"],
-    ["Start marker", "L5 / Teal / Sage", "Stepped Marker", `${p.muted}▫${r}${p.flag}▪${r}${p.cmd}▸${r} ${p.flag}━━${r}${p.muted}─────────┄${r}`, "Line 1 anchor separating TTY outputs"],
+    ["Start marker", isLight ? "#266C73" : "#70AEB2", "Single Glyph", `${p.flag}֎${r}  ${p.muted}(ASCII: ::)${r}`, "Line 1 anchor separating TTY outputs in scrollback"],
+    ["Output surface (bg)", isLight ? "#F8FAFC" : "#0A0D12", "Imposed Surface", `${p.muted}background "#RRGGBB"${r}`, "Handed back after output; off in user-16 mode"],
     ["Composed syntax", "3-class", "Sage + Silver + Teal", `${p.cmd}prohelp init${r} ${p.operand}[path]${r} ${p.flag}--name${r} ${p.operand}NAME${r}`, "Command, operand, and flag read as a family"],
     ["Status glyph only", isLight ? "#347648 / #9E4240" : "#7EB88E / #C47E7C", "Moss / Terracotta", `${p.ok}✓${r} ${p.muted}installed${r}    ${p.err}✗${r} ${p.operand}not installed${r}`, "Color strictly on the single ✓ / ✗ glyph"],
   ];
@@ -566,10 +593,10 @@ function main() {
       buildColorSystemBody(t, mode),
       t
     );
-    renderPng(browser, colorHtml, path.join(args.outDir, `prohelp-color-system-${mode}.png`), 1380, 835);
+    renderPng(browser, colorHtml, path.join(args.outDir, `prohelp-color-system-${mode}.png`), 1480, 880);
 
-    // 4. Before vs After comparison (when baseline captures are supplied)
-    if (beforeBare && beforeHelp) {
+    // 4. Optional before vs after comparison (only when --include-comparison is passed)
+    if (args.includeComparison && beforeBare && beforeHelp) {
       const legacyExcerpt = legacyBoxed
         ? legacyBoxed.split("\n").slice(0, 15).join("\n") + "\n\x1b[2m  ... (truncated legacy box excerpt)\x1b[0m"
         : null;
@@ -601,6 +628,21 @@ function main() {
         t
       );
       renderPng(browser, cmpHtml, path.join(args.outDir, `prohelp-comparison-${mode}.png`), 1600, legacyExcerpt ? 1560 : 1140);
+    }
+  }
+
+  // Copy the 6 clean product reference PNGs into the product site public/images folder.
+  if (args.siteImagesDir) {
+    fs.mkdirSync(args.siteImagesDir, { recursive: true });
+    for (const base of ["prohelp-welcome", "prohelp-usage", "prohelp-color-system"]) {
+      for (const mode of ["dark", "light"]) {
+        const name = `${base}-${mode}.png`;
+        const src = path.join(args.outDir, name);
+        if (fs.existsSync(src)) {
+          fs.copyFileSync(src, path.join(args.siteImagesDir, name));
+          console.log(`Synced ${name} -> site/public/images/`);
+        }
+      }
     }
   }
 }

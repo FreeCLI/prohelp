@@ -77,10 +77,13 @@ command "prohelp" {
             Required/recommended command fields:
               name (binary), title (full app name), summary, description,
               homepage, docs, issues, issues-ai (optional AI report UI),
-              bare ("welcome" | "help" | "acts"), copyright, license.
+              bare ("welcome" | "help" | "acts"), copyright, license,
+              icon ("assets/icon/app.svg"), icon-glyph (single-width fallback glyph; default `◊`),
+              background ("#0A0D12" optional output surface; omitted when PROHELP_COLOR_MODE=16).
             Author as help.kdl (help.sdl still loads), or as help.md / help.adoc / help.cmk with frontmatter (YAML, AsciiDoc attributes, or CentrMark SDL fence).
             Headings become topics.
             Essential discovery fields (homepage, docs, issues): warn only when empty — if set in the definition or frontmatter, no notice.
+            Color modes: default themed TrueColor (5-tier neutral + muted sage/teal/slate-teal + surface bg), or PROHELP_COLOR_MODE=16 to respect the user's 16-color terminal palette and background.
             """
     }
     topic "navigation" {

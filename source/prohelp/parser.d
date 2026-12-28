@@ -120,6 +120,9 @@ public class Command {
     string bareMode;       // "welcome" (default), "help", or "acts"
     string copyright;      // optional copyright notice for `help info`
     string license;        // optional SPDX/license name for `help info`
+    string iconPath;       // optional app icon asset path (`icon "assets/icon/app.svg"`)
+    string iconGlyph;      // optional single-width terminal icon glyph override (`icon-glyph`)
+    string backgroundColor;// optional #RRGGBB output surface background (`background "#0A0D12"`)
     UsageRow[] usageLines; // optional root `usage` rows
     /// Version of the consuming program. Set by the host at build time
     /// (`InterceptConfig.withVersion(import("VERSION"))`), never authored in the schema.
@@ -336,6 +339,23 @@ private Command parseHelpRoot(SchemaNode[] nodes, SchemaSyntax syntax, string so
             if (child.hasStr(0)) cmd.copyright = child.str(0);
         } else if (child.name == "license") {
             if (child.hasStr(0)) cmd.license = child.str(0);
+        } else if (child.name == "icon" || child.name == "app.icon") {
+            if (child.hasStr(0)) cmd.iconPath = child.str(0);
+            foreach (sub; child.children) {
+                if ((sub.name == "svg" || sub.name == "png" || sub.name == "path" || sub.name == "file") && sub.hasStr(0) && !cmd.iconPath.length)
+                    cmd.iconPath = sub.str(0);
+                else if ((sub.name == "glyph" || sub.name == "char") && sub.hasStr(0))
+                    cmd.iconGlyph = sub.str(0);
+            }
+        } else if (child.name == "icon-glyph" || child.name == "icon_glyph") {
+            if (child.hasStr(0)) cmd.iconGlyph = child.str(0);
+        } else if (child.name == "background" || child.name == "background-color" || child.name == "bg") {
+            if (child.hasStr(0)) cmd.backgroundColor = child.str(0).strip();
+        } else if (child.name == "theme") {
+            foreach (sub; child.children) {
+                if ((sub.name == "background" || sub.name == "background-color" || sub.name == "bg") && sub.hasStr(0))
+                    cmd.backgroundColor = sub.str(0).strip();
+            }
         } else if (child.name == "usage") {
             if (child.hasStr(0))
                 cmd.usageLines ~= UsageRow(child.str(0), child.hasStr(1) ? child.str(1) : "");

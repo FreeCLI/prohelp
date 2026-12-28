@@ -783,3 +783,118 @@ body::before {
 .footer-link:hover {
   color: #ffffff;
 }
+
+/* --- Modern Unboxed Preview & Reference Screenshot Gallery --- */
+
+.brand-glyph {
+  font-size: 1.25rem;
+  color: #70aeb2;
+  line-height: 1;
+}
+
+.ph-viewport {
+  background: #11161f;
+  padding: 1rem 1.25rem;
+  font-size: 0.78rem;
+  line-height: 1.52;
+  overflow-x: auto;
+}
+
+.ph-prompt {
+  color: #8b9bb0;
+  margin-bottom: 0.15rem;
+}
+
+.ph-surface {
+  background: #0a0d12;
+  margin: 0 -1.25rem;
+  padding: 0.35rem 1.25rem 0.6rem;
+}
+
+.ph-spacer { height: 0.7rem; }
+.ph-marker { color: #70aeb2; }
+.ph-l1 { color: #f2f5f8; font-weight: 700; }
+.ph-heading { color: #d6dde5; font-weight: 700; }
+.ph-l2 { color: #cfd6de; }
+.ph-l3 { color: #aeb8c5; }
+.ph-l4 { color: #8c97a7; }
+.ph-l5, .ph-key { color: #6d798a; }
+.ph-cmd { color: #82bf9e; font-weight: 700; }
+.ph-flag { color: #70aeb2; }
+.ph-link { color: #76a6bd; text-decoration: underline; text-underline-offset: 2px; }
+.ph-ok { color: #7eb88e; }
+
+.ph-row {
+  display: grid;
+  grid-template-columns: minmax(110px, max-content) 1fr;
+  gap: 1.25rem;
+  padding-left: 1rem;
+}
+
+.ref-gallery {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  margin-bottom: 4rem;
+}
+
+.ref-gallery-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border-stone);
+  padding-bottom: 0.85rem;
+}
+
+.ref-gallery-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+}
+
+.ref-gallery-sub {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  margin-top: 0.25rem;
+}
+
+.theme-toggle {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.ref-card {
+  margin: 0;
+  background: var(--bg-stone);
+  border: 1px solid var(--border-stone);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ref-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ref-card figcaption {
+  padding: 0.85rem 1.15rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-stone);
+  line-height: 1.5;
+}
+
+.ref-card figcaption strong {
+  color: #f4f4f5;
+}
+
+.ref-card figcaption code {
+  font-family: var(--font-mono);
+  color: #70aeb2;
+  font-size: 0.82em;
+}
