@@ -59,6 +59,47 @@ bool stderrIsConsole() {
     return isConsoleFile(f);
 }
 
+private __gshared string gStdoutBgHex;
+
+/// Set an optional `#RRGGBB` background surface applied to interactive stdout lines
+/// when color depth is >16 colors (256-color or TrueColor). Ignored on pipes, stderr,
+/// and 16-color terminals.
+void setStdoutBackground(string hex) {
+    gStdoutBgHex = hex;
+}
+
+/// Clear the active stdout surface background.
+void clearStdoutBackground() {
+    gStdoutBgHex = "";
+}
+
+/// Currently configured stdout surface background `#RRGGBB` (or empty).
+string stdoutBackground() {
+    return gStdoutBgHex;
+}
+
+/// RAII guard for temporarily applying a surface background on stdout.
+struct ScopedStdoutBackground {
+    private string prev;
+    this(string hex) {
+        prev = gStdoutBgHex;
+        gStdoutBgHex = hex;
+    }
+    ~this() {
+        gStdoutBgHex = prev;
+    }
+}
+
+private const(char)[] maybePaintStdout(File f, const(char)[] s, bool allowPaint) {
+    if (!allowPaint || !gStdoutBgHex.length || !s.length)
+        return s;
+    bool isOut = f.isOpen && f == std.stdio.stdout;
+    if (!isOut)
+        return s;
+    import prohelp.blocks : paintSurfaceText;
+    return paintSurfaceText(s.idup, gStdoutBgHex, true);
+}
+
 /**
  * Write UTF-8 text to f: UTF-16 through WriteConsoleW when f is a Windows
  * console, raw UTF-8 bytes otherwise.
@@ -72,9 +113,15 @@ void termPut(File f, const(char)[] s) {
             if (isConsoleHandle(h)) {
                 f.flush(); // keep order with anything already buffered
                 enableVt(h);
-                writeConsoleUtf8(h, s);
+                writeConsoleUtf8(h, maybePaintStdout(f, s, true));
                 return;
             }
+        }
+    } else {
+        import core.sys.posix.unistd : isatty, STDOUT_FILENO;
+        if (f.isOpen && f == std.stdio.stdout && isatty(STDOUT_FILENO) != 0) {
+            f.rawWrite(maybePaintStdout(f, s, true));
+            return;
         }
     }
     f.rawWrite(s);
@@ -265,4 +312,23 @@ unittest {
         f.close();
     }
     assert(cast(string) read(path) == "a1\nb-2\n");
+}
+
+unittest {
+    // Redirected file output remains raw UTF-8 even when a stdout surface background is configured.
+    import std.file : exists, read, remove, tempDir;
+    import std.path : buildPath;
+    import std.uuid : randomUUID;
+
+    auto path = buildPath(tempDir, "prohelp-termout-bg-" ~ randomUUID().toString() ~ ".txt");
+    scope (exit) { if (exists(path)) remove(path); }
+    {
+        auto guard = ScopedStdoutBackground("#0B1217");
+        assert(stdoutBackground() == "#0B1217");
+        auto f = File(path, "wb");
+        termPut(f, "plain text\n");
+        f.close();
+    }
+    assert(stdoutBackground() == "");
+    assert(cast(string) read(path) == "plain text\n");
 }

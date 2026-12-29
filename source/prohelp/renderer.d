@@ -154,6 +154,22 @@ public string parseColors(string text, bool enableColor = true) {
         text = text.replace(tag, esc);
     }
 
+    // Process background hex colors only in >16-color modes (never emit 16-color backgrounds).
+    auto bgTagRx = ctRegex!`<bg=(#[0-9A-Fa-f]{6}|[a-zA-Z]+)>`;
+    auto bgMatches = text.matchAll(bgTagRx);
+    foreach (cap; bgMatches) {
+        string tag = cap[0];
+        string val = cap[1];
+        string esc = "";
+        if (val.startsWith("#") && val.length == 7) {
+            import prohelp.blocks : bgSgrForHex, ColorDepth, detectEnabledColorDepth, detectHelpTheme;
+            auto depth = detectEnabledColorDepth();
+            if (depth == ColorDepth.ansi256 || depth == ColorDepth.truecolor)
+                esc = bgSgrForHex(val, depth, detectHelpTheme());
+        }
+        text = text.replace(tag, esc);
+    }
+
     return text;
 }
 
@@ -911,4 +927,28 @@ unittest {
     assert(docsRepeatsRepo("https://github.com/dlang-supplemental/dubx", ""));
     assert(!docsRepeatsRepo("https://docs.freecli.org/plush/", "https://github.com/FreeCLI/plush"));
     assert(!docsRepeatsRepo("https://freecli.github.io/prohelp/shell-help.html", "https://github.com/FreeCLI/prohelp"));
+}
+
+unittest {
+    import std.process : environment;
+
+    auto savedMode = environment.get("PROHELP_COLOR_MODE", "");
+    auto savedTheme = environment.get("PROHELP_THEME", "");
+    scope (exit) {
+        if (savedMode.length) environment["PROHELP_COLOR_MODE"] = savedMode; else environment.remove("PROHELP_COLOR_MODE");
+        if (savedTheme.length) environment["PROHELP_THEME"] = savedTheme; else environment.remove("PROHELP_THEME");
+    }
+
+    environment["PROHELP_THEME"] = "dark";
+    environment["PROHELP_COLOR_MODE"] = "truecolor";
+    assert(parseColors("<bg=#0D1119>hi</>", true) == "\033[48;2;13;17;25mhi\033[0m");
+    assert(parseColors("<bg=red>hi</>", true) == "hi\033[0m");
+
+    environment["PROHELP_COLOR_MODE"] = "256";
+    auto s256 = parseColors("<bg=#0D1119>hi</>", true);
+    assert(s256.startsWith("\033[48;5;") && s256.canFind("mhi\033[0m"), s256);
+
+    environment["PROHELP_COLOR_MODE"] = "16";
+    assert(parseColors("<bg=#0D1119>hi</>", true) == "hi\033[0m");
+    assert(stripStyles("<bg=#0D1119>hi</>") == "hi");
 }

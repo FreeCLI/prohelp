@@ -10,6 +10,7 @@ command "prohelp" {
     copyright "Copyright (c) FreeCLI"
     license "LicenseRef-PCDL"
     icon "assets/icon/app.svg"
+    background "#0B1217"
     usage "prohelp <command> [args...]" "Run an authoring or wrapper command"
     usage "prohelp [help.kdl] --help [topic]" "Preview or inspect a help schema"
     usage "prohelp --as-help <command>" "Show PATH help for a command"
@@ -83,12 +84,12 @@ command "prohelp" {
               bare ("welcome" | "help" | "acts"), copyright, license,
               icon ("assets/icon/app.svg"), icon from-exe="../App.exe" resource-index=0 (reference another executable's icon without embedding .ico in the CLI binary),
               icon-glyph (optional single-width classic-TTY glyph override; omitted cleanly when unset — no placeholder diamond),
-              background ("#0A0D12" optional output surface; omitted when PROHELP_COLOR_MODE=16).
+              background ("#0A0D12" optional output surface; emitted in TrueColor and extended 256-color indices 16..255, omitted in 16-color mode).
             TTY screens open with a blank line 1 followed by `֍` (U+058D, ASCII `::`) before optional icon and app name.
             Author as help.kdl (help.sdl still loads), or as help.md / help.adoc / help.cmk with frontmatter (YAML, AsciiDoc attributes, or CentrMark SDL fence).
             Headings become topics.
             Essential discovery fields (homepage, docs, issues): warn only when empty — if set in the definition or frontmatter, no notice.
-            Color modes: default themed TrueColor (5-tier neutral + muted sage/teal/slate-teal + surface bg), or PROHELP_COLOR_MODE=16 to respect the user's 16-color terminal palette and background.
+            Color modes: default themed TrueColor or extended 256-color (indices 16..255, never base 0..15) with surface bg auto-adapted for light themes, or PROHELP_COLOR_MODE=16 to respect the user's 16-color terminal palette with no background.
             """
     }
     topic "navigation" {

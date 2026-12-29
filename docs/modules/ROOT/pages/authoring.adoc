@@ -119,7 +119,8 @@ command "myapp" {
 ----
 
 * When `icon` and `icon-glyph` are omitted, TTY output cleanly omits the icon slot (no placeholder diamond is printed). `prohelp check` reports an `info` note reminding authors how to wire an icon.
-* `background` paints the app's output block in default themed TrueColor mode and hands control cleanly back to the terminal after every line (`\033[24m\033[K\033[0m`). It is ignored in `PROHELP_COLOR_MODE=16` (user-palette mode).
+* `background` paints the app's output block in TrueColor (`48;2;...`) or extended 256-color (`48;5;<16..255>`, never base indices `0..15`), auto-adapts dark hex surfaces to subtle pastel tints on light themes, and hands control cleanly back to the terminal after every line (`\033[24m\033[K\033[0m`). It is strictly omitted in 16-color modes (`PROHELP_COLOR_MODE=16` or `TERM=vt100|linux|xterm`).
+* `prohelp.termout` also exposes `setStdoutBackground("#RRGGBB")` / `ScopedStdoutBackground` for painting interactive stdout output under the same >16-color gate (pipes, files, and stderr remain untouched).
 * See the FreeCLI link:https://docs.freecli.org/shell-architecture/cli-app-icons.html[CLI App Icons] design note for the per-app single-glyph font strategy and host discovery order.
 
 == Whole-document Markdown / AsciiDoc / CentrMark

@@ -90,6 +90,8 @@ string renderHelpJson(Command cmd, string[] path, string localeCode) {
         buf.put("}");
     }
     buf.put("]}");
+    if (cmd.backgroundColor.length)
+        putField(buf, "background", cmd.backgroundColor, false);
     if (cmd.iconPath.length || cmd.iconFromExe.length || cmd.iconGlyph.length) {
         buf.put(",\"icon\":{");
         bool firstIcon = true;
@@ -236,4 +238,8 @@ unittest {
     assert(withSpecs.canFind("\"specs\":[{\"name\":\"basic\",\"version\":\"1.0.0\""), withSpecs);
     assert(withSpecs.canFind("\"derived_shells\":["), withSpecs);
     assert(withSpecs.canFind("\"environment\":{\"shell\":"), withSpecs);
+    assert(!withSpecs.canFind("\"background\":"), withSpecs);
+    cmd.backgroundColor = "#0B1217";
+    auto withBg = renderHelpJson(cmd, [], "en");
+    assert(withBg.canFind("\"background\":\"#0B1217\""), withBg);
 }

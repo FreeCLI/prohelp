@@ -113,9 +113,15 @@ void checkCommand(ref CheckReport report, Command cmd) {
         add(report, FindingLevel.error, "command",
             "bare must be \"welcome\", \"help\", or \"acts\" (got '" ~ cmd.bareMode ~ "')");
 
-    if (cmd.backgroundColor.length && !isHexColor6(cmd.backgroundColor))
-        add(report, FindingLevel.warning, "command",
-            "`background` should be a 6-digit hex color like \"#0A0D12\" (got '" ~ cmd.backgroundColor ~ "')");
+    if (cmd.backgroundColor.length) {
+        import prohelp.blocks : isBase16HexColor;
+        if (!isHexColor6(cmd.backgroundColor))
+            add(report, FindingLevel.warning, "command",
+                "`background` should be a 6-digit hex color like \"#0A0D12\" (got '" ~ cmd.backgroundColor ~ "')");
+        else if (isBase16HexColor(cmd.backgroundColor))
+            add(report, FindingLevel.warning, "command",
+                "`background` must not be one of the 16 base ANSI colors (got '" ~ cmd.backgroundColor ~ "')");
+    }
 
     if (looksEmpty(cmd.iconPath) && looksEmpty(cmd.iconFromExe) && looksEmpty(cmd.iconGlyph))
         add(report, FindingLevel.info, "command",

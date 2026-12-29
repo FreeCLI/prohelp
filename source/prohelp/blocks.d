@@ -299,6 +299,7 @@ private enum sgrReset = "\033[0m";
 enum ColorDepth {
     none,
     ansi16,
+    ansi256,
     truecolor
 }
 
@@ -350,16 +351,34 @@ HelpTheme detectHelpTheme() {
     return HelpTheme.dark;
 }
 
-private ColorDepth detectEnabledColorDepth() {
+ColorDepth detectEnabledColorDepth() {
     auto mode = environment.get("PROHELP_COLOR_MODE", "").strip().toLower();
+    if (!mode.length)
+        mode = environment.get("PLUSH_COLOR_MODE", "").strip().toLower();
     if (mode == "16" || mode == "ansi" || mode == "ansi16" || mode == "user16")
         return ColorDepth.ansi16;
+    if (mode == "256" || mode == "ansi256" || mode == "8bit")
+        return ColorDepth.ansi256;
     if (mode == "truecolor" || mode == "24bit" || mode == "24" || mode == "rgb" || mode == "themed")
         return ColorDepth.truecolor;
 
     auto ct = environment.get("COLORTERM", "").toLower();
     if (ct.canFind("truecolor") || ct.canFind("24bit"))
         return ColorDepth.truecolor;
+
+    auto term = environment.get("TERM", "").toLower();
+    if (term.length) {
+        foreach (tok; ["direct", "truecolor", "kitty", "alacritty", "ghostty", "wezterm"]) {
+            if (term.canFind(tok))
+                return ColorDepth.truecolor;
+        }
+        if (term.canFind("256color") || term.canFind("256"))
+            return ColorDepth.ansi256;
+        foreach (tok; ["16color", "vt100", "vt220", "linux", "ansi", "xterm", "screen", "tmux", "rxvt"]) {
+            if (term == tok || term.startsWith(tok ~ "-"))
+                return ColorDepth.ansi16;
+        }
+    }
 
     foreach (v; [
         "WT_SESSION", "KITTY_WINDOW_ID", "WEZTERM_EXECUTABLE",
@@ -372,12 +391,6 @@ private ColorDepth detectEnabledColorDepth() {
     auto tp = environment.get("TERM_PROGRAM", "");
     foreach (known; ["vscode", "WezTerm", "iTerm.app", "ghostty", "Alacritty", "Hyper", "rio", "Tabby", "WarpTerminal", "mintty"]) {
         if (tp == known)
-            return ColorDepth.truecolor;
-    }
-
-    auto term = environment.get("TERM", "").toLower();
-    foreach (tok; ["direct", "truecolor", "kitty", "alacritty", "ghostty", "wezterm"]) {
-        if (term.canFind(tok))
             return ColorDepth.truecolor;
     }
 
@@ -394,19 +407,144 @@ ColorDepth detectColorDepth(bool isTTY) {
     return detectEnabledColorDepth();
 }
 
-private string parseHexBgSgr(string hex) {
+/// Parse a `#RRGGBB` hex color into RGB bytes.
+bool parseHexRgb(string hex, out ubyte r, out ubyte g, out ubyte b) @safe pure {
     if (hex.length != 7 || hex[0] != '#')
-        return "";
+        return false;
     try {
-        int r = to!int(hex[1 .. 3], 16);
-        int g = to!int(hex[3 .. 5], 16);
-        int b = to!int(hex[5 .. 7], 16);
-        if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
-            return "";
-        return "\033[48;2;" ~ r.to!string ~ ";" ~ g.to!string ~ ";" ~ b.to!string ~ "m";
+        int ri = to!int(hex[1 .. 3], 16);
+        int gi = to!int(hex[3 .. 5], 16);
+        int bi = to!int(hex[5 .. 7], 16);
+        if (ri < 0 || ri > 255 || gi < 0 || gi > 255 || bi < 0 || bi > 255)
+            return false;
+        r = cast(ubyte) ri;
+        g = cast(ubyte) gi;
+        b = cast(ubyte) bi;
+        return true;
     } catch (Exception) {
-        return "";
+        return false;
     }
+}
+
+private ubyte clampByte(int v, int lo, int hi) @safe pure nothrow {
+    if (v < lo) return cast(ubyte) lo;
+    if (v > hi) return cast(ubyte) hi;
+    return cast(ubyte) v;
+}
+
+/// Adapt dark tool surface hexes to subtle pastel tints on light themes (and vice versa).
+void adaptBgRgbForTheme(ref ubyte r, ref ubyte g, ref ubyte b, HelpTheme theme) @safe pure nothrow {
+    int luma = (299 * r + 587 * g + 114 * b) / 1000;
+    if (theme == HelpTheme.light && luma < 128) {
+        int avg = (cast(int) r + cast(int) g + cast(int) b) / 3;
+        int dr = cast(int) r - avg;
+        int dg = cast(int) g - avg;
+        int db = cast(int) b - avg;
+        r = clampByte(246 + dr, 232, 253);
+        g = clampByte(246 + dg, 232, 253);
+        b = clampByte(246 + db, 232, 253);
+    } else if (theme == HelpTheme.dark && luma >= 128) {
+        int avg = (cast(int) r + cast(int) g + cast(int) b) / 3;
+        int dr = cast(int) r - avg;
+        int dg = cast(int) g - avg;
+        int db = cast(int) b - avg;
+        r = clampByte(16 + dr, 8, 28);
+        g = clampByte(16 + dg, 8, 28);
+        b = clampByte(16 + db, 8, 28);
+    }
+}
+
+/// Quantize RGB strictly to xterm extended 256-color indices (16..255).
+/// Never returns base ANSI 16 indices (0..15).
+ubyte rgbToAnsi256Extended(ubyte r, ubyte g, ubyte b) @safe pure nothrow {
+    static immutable int[6] cubeLevels = [0, 95, 135, 175, 215, 255];
+
+    int nearestCubeIdx(int v) {
+        int best = 0;
+        int bestDist = int.max;
+        foreach (i, lvl; cubeLevels) {
+            int d = v - lvl;
+            int dist = d * d;
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = cast(int) i;
+            }
+        }
+        return best;
+    }
+
+    int ri = nearestCubeIdx(r);
+    int gi = nearestCubeIdx(g);
+    int bi = nearestCubeIdx(b);
+    int cr = cubeLevels[ri];
+    int cg = cubeLevels[gi];
+    int cb = cubeLevels[bi];
+    int cubeDist = (r - cr) * (r - cr) + (g - cg) * (g - cg) + (b - cb) * (b - cb);
+    ubyte cubeIdx = cast(ubyte)(16 + 36 * ri + 6 * gi + bi);
+
+    int avg = (cast(int) r + cast(int) g + cast(int) b) / 3;
+    int grayStep = (avg - 8 + 5) / 10;
+    if (grayStep < 0) grayStep = 0;
+    if (grayStep > 23) grayStep = 23;
+    int gv = 8 + grayStep * 10;
+    int grayDist = (r - gv) * (r - gv) + (g - gv) * (g - gv) + (b - gv) * (b - gv);
+    ubyte grayIdx = cast(ubyte)(232 + grayStep);
+
+    ubyte chosen = (grayDist <= cubeDist) ? grayIdx : cubeIdx;
+    // Avoid pure-black cube index 16 when input is visibly tinted/non-black.
+    if (chosen == 16 && (cast(int) r + cast(int) g + cast(int) b) > 12)
+        chosen = (cast(int) r + cast(int) g + cast(int) b) >= 42 ? 233 : 232;
+    return chosen < 16 ? 16 : chosen;
+}
+
+/// True when `hex` matches one of the 16 classic ANSI base colors (never used for surfaces).
+bool isBase16HexColor(string hex) @safe pure nothrow {
+    if (hex.length != 7 || hex[0] != '#')
+        return false;
+    static immutable string[16] base16 = [
+        "#000000", "#800000", "#008000", "#808000",
+        "#000080", "#800080", "#008080", "#C0C0C0",
+        "#808080", "#FF0000", "#00FF00", "#FFFF00",
+        "#0000FF", "#FF00FF", "#00FFFF", "#FFFFFF"
+    ];
+    char[7] up;
+    up[0] = '#';
+    foreach (i; 1 .. 7) {
+        char c = hex[i];
+        up[i] = (c >= 'a' && c <= 'f') ? cast(char)(c - 'a' + 'A') : c;
+    }
+    foreach (b; base16)
+        if (up[] == b)
+            return true;
+    return false;
+}
+
+/// Build an SGR background escape for `#RRGGBB` when color depth is >16 colors.
+/// Returns `""` for `none`, `ansi16`, invalid hex, or classic base-16 hex colors.
+string bgSgrForHex(string hex, ColorDepth depth, HelpTheme theme = HelpTheme.dark) @safe pure {
+    if (depth != ColorDepth.ansi256 && depth != ColorDepth.truecolor)
+        return "";
+    if (isBase16HexColor(hex))
+        return "";
+    ubyte r, g, b;
+    if (!parseHexRgb(hex, r, g, b))
+        return "";
+    adaptBgRgbForTheme(r, g, b, theme);
+    if (depth == ColorDepth.ansi256)
+        return "\033[48;5;" ~ rgbToAnsi256Extended(r, g, b).to!string ~ "m";
+    return "\033[48;2;" ~ r.to!string ~ ";" ~ g.to!string ~ ";" ~ b.to!string ~ "m";
+}
+
+/// Build an SGR foreground escape for RGB tuned to `depth` (`truecolor` or `ansi256`).
+string fgSgrForRgb(ubyte r, ubyte g, ubyte b, ColorDepth depth, bool bold = false, bool underline = false) @safe pure {
+    if (depth == ColorDepth.none)
+        return "";
+    string prefix = "\033[";
+    if (bold) prefix ~= "1;";
+    if (underline) prefix ~= "4;";
+    if (depth == ColorDepth.ansi256)
+        return prefix ~ "38;5;" ~ rgbToAnsi256Extended(r, g, b).to!string ~ "m";
+    return prefix ~ "38;2;" ~ r.to!string ~ ";" ~ g.to!string ~ ";" ~ b.to!string ~ "m";
 }
 
 private HelpPalette ansi16Palette() {
@@ -427,9 +565,49 @@ private HelpPalette ansi16Palette() {
     return p;
 }
 
+private HelpPalette ansi256DarkPalette(string customBgHex = "") {
+    HelpPalette p;
+    enum depth = ColorDepth.ansi256;
+    auto customBg  = customBgHex.length ? bgSgrForHex(customBgHex, depth, HelpTheme.dark) : "";
+    p.enabled      = true;
+    p.bg           = customBg.length ? customBg : bgSgrForHex("#0A0D12", depth, HelpTheme.dark);
+    p.title        = fgSgrForRgb(242, 245, 248, depth, true);
+    p.sectionLabel = fgSgrForRgb(214, 221, 229, depth, true);
+    p.prose        = fgSgrForRgb(207, 214, 222, depth);
+    p.operand      = fgSgrForRgb(174, 184, 197, depth);
+    p.secondary    = fgSgrForRgb(140, 151, 167, depth);
+    p.muted        = fgSgrForRgb(109, 121, 138, depth);
+    p.command      = fgSgrForRgb(130, 191, 158, depth, true);
+    p.flag         = fgSgrForRgb(112, 174, 178, depth);
+    p.link         = fgSgrForRgb(118, 166, 189, depth, false, true);
+    p.statusOk     = fgSgrForRgb(126, 184, 142, depth);
+    p.statusErr    = fgSgrForRgb(196, 126, 124, depth);
+    return p;
+}
+
+private HelpPalette ansi256LightPalette(string customBgHex = "") {
+    HelpPalette p;
+    enum depth = ColorDepth.ansi256;
+    auto customBg  = customBgHex.length ? bgSgrForHex(customBgHex, depth, HelpTheme.light) : "";
+    p.enabled      = true;
+    p.bg           = customBg.length ? customBg : bgSgrForHex("#F8FAFC", depth, HelpTheme.light);
+    p.title        = fgSgrForRgb(17, 22, 29, depth, true);
+    p.sectionLabel = fgSgrForRgb(36, 43, 52, depth, true);
+    p.prose        = fgSgrForRgb(45, 53, 63, depth);
+    p.operand      = fgSgrForRgb(70, 80, 93, depth);
+    p.secondary    = fgSgrForRgb(95, 107, 122, depth);
+    p.muted        = fgSgrForRgb(115, 127, 142, depth);
+    p.command      = fgSgrForRgb(45, 117, 82, depth, true);
+    p.flag         = fgSgrForRgb(38, 108, 115, depth);
+    p.link         = fgSgrForRgb(46, 98, 126, depth, false, true);
+    p.statusOk     = fgSgrForRgb(52, 118, 72, depth);
+    p.statusErr    = fgSgrForRgb(158, 66, 64, depth);
+    return p;
+}
+
 private HelpPalette trueColorDarkPalette(string customBgHex = "") {
     HelpPalette p;
-    auto customBg  = customBgHex.length ? parseHexBgSgr(customBgHex) : "";
+    auto customBg  = customBgHex.length ? bgSgrForHex(customBgHex, ColorDepth.truecolor, HelpTheme.dark) : "";
     p.enabled      = true;
     p.bg           = customBg.length ? customBg : "\033[48;2;10;13;18m"; // #0A0D12 quiet near-black surface
     p.title        = "\033[1;38;2;242;245;248m"; // #F2F5F8 L1 Peak White Bold
@@ -448,7 +626,7 @@ private HelpPalette trueColorDarkPalette(string customBgHex = "") {
 
 private HelpPalette trueColorLightPalette(string customBgHex = "") {
     HelpPalette p;
-    auto customBg  = customBgHex.length ? parseHexBgSgr(customBgHex) : "";
+    auto customBg  = customBgHex.length ? bgSgrForHex(customBgHex, ColorDepth.truecolor, HelpTheme.light) : "";
     p.enabled      = true;
     p.bg           = customBg.length ? customBg : "\033[48;2;248;250;252m"; // #F8FAFC quiet crisp surface
     p.title        = "\033[1;38;2;17;22;29m";    // #11161D L1 Peak Ink Bold
@@ -468,11 +646,58 @@ private HelpPalette trueColorLightPalette(string customBgHex = "") {
 HelpPalette resolvePalette(bool color, string customBgHex = "") {
     if (!color)
         return HelpPalette.init;
-    if (detectEnabledColorDepth() == ColorDepth.ansi16)
+    auto depth = detectEnabledColorDepth();
+    if (depth == ColorDepth.ansi16)
         return ansi16Palette();
-    return detectHelpTheme() == HelpTheme.light
+    auto theme = detectHelpTheme();
+    if (depth == ColorDepth.ansi256)
+        return theme == HelpTheme.light
+            ? ansi256LightPalette(customBgHex)
+            : ansi256DarkPalette(customBgHex);
+    return theme == HelpTheme.light
         ? trueColorLightPalette(customBgHex)
         : trueColorDarkPalette(customBgHex);
+}
+
+/// Paint arbitrary stdout lines with an aesthetic background surface (only when >16-color mode is active).
+string[] paintSurfaceLines(string[] lines, string bgHex, bool isTTY = isStdoutTTY()) {
+    auto depth = detectColorDepth(isTTY);
+    if (depth != ColorDepth.ansi256 && depth != ColorDepth.truecolor)
+        return lines;
+    auto bgSgr = bgSgrForHex(bgHex, depth, detectHelpTheme());
+    if (!bgSgr.length)
+        return lines;
+    string[] painted;
+    painted.length = lines.length;
+    foreach (i, ln; lines)
+        painted[i] = bgSgr ~ ln.replace(sgrReset, sgrReset ~ bgSgr) ~ "\033[24m\033[K" ~ sgrReset;
+    return painted;
+}
+
+/// Paint arbitrary stdout text with an aesthetic background surface (only when >16-color mode is active).
+string paintSurfaceText(string text, string bgHex, bool isTTY = isStdoutTTY()) {
+    if (!text.length)
+        return text;
+    auto depth = detectColorDepth(isTTY);
+    if (depth != ColorDepth.ansi256 && depth != ColorDepth.truecolor)
+        return text;
+    auto bgSgr = bgSgrForHex(bgHex, depth, detectHelpTheme());
+    if (!bgSgr.length)
+        return text;
+    bool trailingNl = text.endsWith("\n");
+    auto parts = text.split("\n");
+    if (trailingNl && parts.length > 0 && parts[$ - 1].length == 0)
+        parts.length -= 1;
+    auto sb = appender!string();
+    foreach (i, ln; parts) {
+        sb.put(bgSgr);
+        sb.put(ln.replace(sgrReset, sgrReset ~ bgSgr));
+        sb.put("\033[24m\033[K");
+        sb.put(sgrReset);
+        if (i + 1 < parts.length || trailingNl)
+            sb.put("\n");
+    }
+    return sb.data;
 }
 
 private string joinPaintedLines(string[] lines, const HelpPalette p) {
@@ -2133,4 +2358,77 @@ unittest {
     assert(info.canFind("FREECLI_UI_PROTOCOL=1"), info);
     assert(info.canFind("Current Environment:"), info);
     assert(info.canFind("Fully supported in this environment."), info);
+}
+
+unittest {
+    // Extended >16-color quantization, 256-color detection, and light-theme surface adaptation.
+    foreach (sample; [
+        [0, 0, 0], [10, 13, 18], [11, 18, 23], [13, 17, 25],
+        [24, 16, 18], [128, 64, 32], [248, 250, 252], [255, 255, 255]
+    ]) {
+        ubyte idx = rgbToAnsi256Extended(cast(ubyte) sample[0], cast(ubyte) sample[1], cast(ubyte) sample[2]);
+        assert(idx >= 16, "extended 256-color index must never fall in 0..15");
+    }
+    assert(rgbToAnsi256Extended(13, 17, 25) >= 232); // avoids pure-black 16 for non-black dark surfaces
+
+    assert(bgSgrForHex("#0D1119", ColorDepth.none) == "");
+    assert(bgSgrForHex("#0D1119", ColorDepth.ansi16) == "");
+    assert(isBase16HexColor("#000000") && isBase16HexColor("#ff0000") && isBase16HexColor("#000080"));
+    assert(!isBase16HexColor("#0B1217"));
+    assert(bgSgrForHex("#000000", ColorDepth.truecolor) == "");
+    assert(bgSgrForHex("#FF0000", ColorDepth.ansi256) == "");
+    auto bg256 = bgSgrForHex("#0D1119", ColorDepth.ansi256, HelpTheme.dark);
+    assert(bg256.startsWith("\033[48;5;") && bg256.endsWith("m"), bg256);
+    int idx256 = bg256["\033[48;5;".length .. $ - 1].to!int;
+    assert(idx256 >= 16 && idx256 <= 255, bg256);
+
+    auto bgTc = bgSgrForHex("#0D1119", ColorDepth.truecolor, HelpTheme.dark);
+    assert(bgTc == "\033[48;2;13;17;25m", bgTc);
+
+    // Light theme auto-adapts dark tool background hex to high-lightness pastel tint.
+    ubyte r = 13, g = 17, b = 25;
+    adaptBgRgbForTheme(r, g, b, HelpTheme.light);
+    assert(r >= 230 && g >= 230 && b >= 230);
+
+    // Env-driven depth detection: 256-color and explicit 16-color TERM overrides.
+    auto savedMode = environment.get("PROHELP_COLOR_MODE", "");
+    auto savedPlushMode = environment.get("PLUSH_COLOR_MODE", "");
+    auto savedTerm = environment.get("TERM", "");
+    auto savedCt = environment.get("COLORTERM", "");
+    auto savedWt = environment.get("WT_SESSION", "");
+    scope (exit) {
+        if (savedMode.length) environment["PROHELP_COLOR_MODE"] = savedMode; else environment.remove("PROHELP_COLOR_MODE");
+        if (savedPlushMode.length) environment["PLUSH_COLOR_MODE"] = savedPlushMode; else environment.remove("PLUSH_COLOR_MODE");
+        if (savedTerm.length) environment["TERM"] = savedTerm; else environment.remove("TERM");
+        if (savedCt.length) environment["COLORTERM"] = savedCt; else environment.remove("COLORTERM");
+        if (savedWt.length) environment["WT_SESSION"] = savedWt; else environment.remove("WT_SESSION");
+    }
+
+    environment.remove("PROHELP_COLOR_MODE");
+    environment.remove("PLUSH_COLOR_MODE");
+    environment.remove("COLORTERM");
+    environment.remove("WT_SESSION");
+    environment["TERM"] = "xterm-256color";
+    assert(detectEnabledColorDepth() == ColorDepth.ansi256);
+    auto p256 = resolvePalette(true, "#0D1119");
+    assert(p256.bg.startsWith("\033[48;5;"), p256.bg);
+    assert(!p256.bg.canFind("48;2;"));
+
+    environment["TERM"] = "vt100";
+    assert(detectEnabledColorDepth() == ColorDepth.ansi16);
+    assert(resolvePalette(true, "#0D1119").bg == "");
+
+    environment["TERM"] = "xterm-256color";
+    environment["PROHELP_COLOR_MODE"] = "256";
+    auto painted = paintSurfaceText("hello\nworld\n", "#0D1119", true);
+    assert(painted.canFind("\033[48;5;") && painted.canFind("\033[24m\033[K\033[0m\n"), painted);
+
+    environment["PROHELP_COLOR_MODE"] = "16";
+    auto unpainted16 = paintSurfaceText("hello\n", "#0D1119", true);
+    assert(unpainted16 == "hello\n", unpainted16);
+    assert(!paintSurfaceText("hello\n", "#0D1119", false).canFind("\033["), "non-TTY must stay plain");
+
+    environment["PROHELP_COLOR_MODE"] = "truecolor";
+    auto wLightCustom = paintSurfaceLines(["hi"], "#0D1119", true);
+    assert(wLightCustom.length == 1 && wLightCustom[0].canFind("\033[48;2;"), wLightCustom[0]);
 }
