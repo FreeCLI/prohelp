@@ -12,6 +12,12 @@ import prohelp.intercept : interceptHelp, isHelpInvocation, InterceptKind;
 import prohelp.registration;
 import prohelp.scaffold;
 import prohelp.wrapper;
+version (ProhelpExecutable)
+{
+    import dui.cli_launch : CliLaunchSpec;
+    import dui.window.cli_launch_window : runCliWithLaunchWindow;
+    import tgc.gcobj;
+}
 
 version (ProhelpExecutable) {
     private enum embeddedHelpKdl = import("help.kdl");
@@ -65,6 +71,17 @@ private InterceptConfig parseCliConfig(ref string[] args) {
 }
 
 void main(string[] argv) {
+    version (ProhelpExecutable)
+    {
+        CliLaunchSpec spec;
+        spec.toolName = "prohelp";
+        runCliWithLaunchWindow(spec, () { runProhelp(argv); return 0; });
+    }
+    else
+        runProhelp(argv);
+}
+
+void runProhelp(string[] argv) {
     string[] args = argv.dup;
     string program = args.length > 0 ? args[0] : "prohelp";
     string[] tail = args.length > 1 ? args[1 .. $].dup : [];

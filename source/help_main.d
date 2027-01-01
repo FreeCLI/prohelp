@@ -3,6 +3,9 @@ module help_main;
 import prohelp.termout;
 import prohelp.dispatch;
 import prohelp.helpbin;
+import dui.cli_launch : CliLaunchSpec;
+import dui.window.cli_launch_window : runCliWithLaunchWindow;
+import tgc.gcobj;
 
 /**
  * Legacy binary name `help`. Prefer the shell function from
@@ -14,6 +17,12 @@ import prohelp.helpbin;
  * every token is a topic.
  */
 int main(string[] argv) {
+    CliLaunchSpec spec;
+    spec.toolName = "help";
+    return runCliWithLaunchWindow(spec, () => runHelpBin(argv));
+}
+
+int runHelpBin(string[] argv) {
     auto plan = planHelpBin(argv.length > 1 ? argv[1 .. $] : []);
     final switch (plan.action) {
         case HelpBinAction.ownHelp:

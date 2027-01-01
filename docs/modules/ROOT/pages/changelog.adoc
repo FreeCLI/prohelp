@@ -4,6 +4,12 @@
 
 All notable changes to the Prohelp progressive command-line help project are documented here.
 
+== 2027-01-01
+
+=== File-manager launch notice
+
+* Starting `prohelp` or `help` from a file manager shows a notice window with the command output.
+
 == 2026-12-27
 
 === 0.9.0 — Tiered FreeCLI spec claims, shell compatibility matrices, and dynamic environment audit

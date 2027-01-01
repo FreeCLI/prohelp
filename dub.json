@@ -40,8 +40,16 @@
                 "."
             ],
             "versions": [
-                "ProhelpExecutable"
-            ]
+                "ProhelpExecutable",
+                "Tgc_default"
+            ],
+            "dependencies": {
+                "dui": {
+                    "repository": "git+https://github.com/dlang-supplemental/dui.git",
+                    "version": "85d22e355e6cb573d0178d89941fbc1efe15c79e"
+                },
+                "tgc": "~>0.2.0"
+            }
         },
         {
             "name": "help",
@@ -58,8 +66,16 @@
             ],
             "versions": [
                 "ProhelpHelpBinary",
-                "ProhelpExecutable"
-            ]
+                "ProhelpExecutable",
+                "Tgc_default"
+            ],
+            "dependencies": {
+                "dui": {
+                    "repository": "git+https://github.com/dlang-supplemental/dui.git",
+                    "version": "85d22e355e6cb573d0178d89941fbc1efe15c79e"
+                },
+                "tgc": "~>0.2.0"
+            }
         }
     ]
 }
